@@ -11,7 +11,7 @@
   <img alt="license" src="https://img.shields.io/github/license/Adkid-Zephyr/OpenManager?style=flat-square">
   <img alt="node" src="https://img.shields.io/badge/node-20%2B-1F7A5A?style=flat-square">
   <img alt="local first" src="https://img.shields.io/badge/local--first-yes-1B2F78?style=flat-square">
-  <img alt="agent harnesses" src="https://img.shields.io/badge/harness-Hermes%20%7C%20OpenClaw%20%7C%20Codex-2347D3?style=flat-square">
+  <img alt="agent harnesses" src="https://img.shields.io/badge/harness-DSH%20%7C%20Hermes%20%7C%20OpenClaw%20%7C%20Codex-2347D3?style=flat-square">
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@ OpenManager 只解决一个昂贵的问题：隔几天回到 AI Agent 项目时�
 - 最近工作线程与项目行动
 - 只有经你确认才会写入的长期记忆
 
-Hermes、OpenClaw 和 Codex 都可以负责执行；OpenManager 是它们上面稳定的“项目连续性”。
+DeepSeek Harness（DSH）、Hermes、OpenClaw 和 Codex 都可以负责执行；OpenManager 是它们上面稳定的“项目连续性”。OpenManager 同时提供原生 DSH Cordis 组合包，让 DSH Agent 能读取项目脉冲，并在用户确认后提交任务、焦点和记忆候选。
 
 <p align="center">
   <img src="./docs/screenshots/overview.png" alt="OpenManager 项目焦点与记忆收件箱" width="100%">
@@ -66,7 +66,7 @@ OpenManager 的主界面不重复执行器已经负责的工具、凭据、插�
 前置要求：
 
 - Node.js 20+
-- 至少一个受支持 CLI：[Hermes Agent](https://github.com/NousResearch/hermes-agent)、[OpenClaw](https://docs.openclaw.ai/install) 或 Codex
+- 至少一个受支持 CLI：[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)、[Hermes Agent](https://github.com/NousResearch/hermes-agent)、[OpenClaw](https://docs.openclaw.ai/install) 或 Codex
 
 ```bash
 git clone https://github.com/Adkid-Zephyr/OpenManager.git
@@ -77,7 +77,27 @@ npm start
 
 打开 [http://127.0.0.1:3456/](http://127.0.0.1:3456/)。
 
-OpenManager 启动后会检查已注册的本地执行器，为新项目推荐已安装的运行时，也允许逐项目覆盖。当前真实验证基线是 Hermes Agent `0.20.0` 和 OpenClaw `2026.7.1-2`。
+OpenManager 启动后会检查已注册的本地执行器，为新项目推荐已安装的运行时，也允许逐项目覆盖。当前真实验证基线包括 DeepSeek Harness `0.1.0-rc.6`、Hermes Agent `0.20.0` 和 OpenClaw `2026.7.1-2`。
+
+## DeepSeek Harness 插件
+
+在源码目录中执行：
+
+```bash
+npm install -g @deepseek-ai/dsh@latest
+npm install
+node cli.js dsh install
+node cli.js dsh doctor
+```
+
+分别启动两个界面：
+
+```bash
+npm start   # 轻量项目连续性工作台：http://127.0.0.1:3456
+dsh web     # 完整 DSH Agent UI：http://127.0.0.1:3080
+```
+
+组合包会装入 `web` 和 `headless` 两个 profile。DSH Web 中的读取可直接执行，持久写入会请求用户确认；headless 没有交互式确认入口，所以写入会安全拒绝。详见 [DSH 集成指南](./docs/deepseek-harness.zh-CN.md)。
 
 ## 可控记忆如何工作
 
@@ -123,6 +143,8 @@ projects/<project>/
 - `OPENCLAW_WORKSPACE_DIR`：兼容旧配置的工作区覆盖
 - `OPENCLAW_HOME`：OpenClaw 主目录
 - `OPENMANAGER_ALLOWED_ORIGINS`：允许访问本地 API 的额外浏览器 Origin
+- `OPENMANAGER_DSH_BIN`：覆盖 DSH 可执行文件的绝对路径
+- `OPENMANAGER_URL`：DSH 插件访问的本机 OpenManager 地址，默认 `http://127.0.0.1:3456`
 
 未指定时，新安装使用 `~/.openmanager/workspace`。如果旧 OpenClaw 工作区里已有受管项目，OpenManager 会继续复用，升级不会让旧数据“消失”。
 
@@ -152,6 +174,7 @@ npm test
 
 - [使用指南](./USER_GUIDE.md)
 - [执行器适配与 DeepSeek 配置](./docs/harness-adapters.md)
+- [DeepSeek Harness 插件与架构](./docs/deepseek-harness.zh-CN.md)
 - [核心产品边界](./docs/core-features.md)
 - [项目地图](./docs/project-map.md)
 - [回归清单](./docs/regression-checklist.md)

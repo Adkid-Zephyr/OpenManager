@@ -62,3 +62,9 @@ export function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(payload));
 }
+
+export function isIntegrationRoute(reqUrl) {
+  const pathname = decodeURIComponent(reqUrl || '').split('?')[0];
+  return /^\/api\/projects\/[^/]+\/(pulse|focus|tasks|memory\/candidates)$/.test(pathname)
+    || /^\/api\/projects\/[^/]+\/tasks\/[^/]+\/complete$/.test(pathname);
+}

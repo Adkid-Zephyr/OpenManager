@@ -3,9 +3,16 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { runCommand } from './openclaw-cli.js';
 
-export const HARNESS_IDS = Object.freeze(['auto', 'openclaw', 'hermes', 'codex']);
+export const HARNESS_IDS = Object.freeze(['auto', 'deepseek-harness', 'openclaw', 'hermes', 'codex']);
 
 const DEFINITIONS = Object.freeze({
+  'deepseek-harness': {
+    id: 'deepseek-harness',
+    label: 'DeepSeek Harness',
+    description: 'DeepSeek Harness headless profile 与 OpenManager Cordis 插件',
+    command: process.env.OPENMANAGER_DSH_BIN || 'dsh',
+    versionArgs: ['--version']
+  },
   openclaw: {
     id: 'openclaw',
     label: 'OpenClaw',
@@ -61,7 +68,7 @@ export function normalizeHarnessConfig(projectConfig = {}) {
       : 'openclaw';
   const id = HARNESS_IDS.includes(requestedId) ? requestedId : 'auto';
 
-  return {
+  const config = {
     id,
     provider: normalizeOptionalSetting(explicit ? projectConfig.harness.provider : null, 'provider', 80),
     model: normalizeOptionalSetting(explicit ? projectConfig.harness.model : projectConfig.model, 'model'),
@@ -72,6 +79,16 @@ export function normalizeHarnessConfig(projectConfig = {}) {
       ? projectConfig?.harness?.transport === 'gateway' ? 'gateway' : 'local'
       : projectConfig?.runtime === 'local' ? 'local' : 'gateway'
   };
+
+  // DSH owns model routes, credentials, permissions, and profiles. Keeping a
+  // second copy here would create a misleading configuration that the runner
+  // never applies.
+  if (id === 'deepseek-harness') {
+    config.provider = null;
+    config.model = null;
+    config.reasoning = null;
+  }
+  return config;
 }
 
 export function validateHarnessConfig(value = {}) {
@@ -114,10 +131,13 @@ export async function listHarnesses(options = {}) {
   if (!options.refresh && statusCache && Date.now() - statusCache.cachedAt < STATUS_CACHE_MS) {
     return statusCache.value;
   }
-  const adapters = await Promise.all(['openclaw', 'hermes', 'codex'].map(probeHarness));
+  const adapters = await Promise.all(['deepseek-harness', 'openclaw', 'hermes', 'codex'].map(probeHarness));
+  // Preserve the pre-DSH auto-selection order so installing a new adapter
+  // never silently changes the runtime of an existing `auto` project.
   const recommended = adapters.find((adapter) => adapter.id === 'hermes' && adapter.installed)
     || adapters.find((adapter) => adapter.id === 'openclaw' && adapter.installed)
     || adapters.find((adapter) => adapter.id === 'codex' && adapter.installed)
+    || adapters.find((adapter) => adapter.id === 'deepseek-harness' && adapter.installed)
     || null;
 
   const value = {
@@ -125,14 +145,7 @@ export async function listHarnesses(options = {}) {
     checkedAt: new Date().toISOString(),
     recommended: recommended?.id || null,
     adapters,
-    planned: [
-      {
-        id: 'deepseek-harness',
-        label: 'DeepSeek Harness',
-        status: 'awaiting-official-release',
-        description: '待官方发布稳定 CLI 契约后接入；当前不会执行第三方同名命令'
-      }
-    ]
+    planned: []
   };
   statusCache = { cachedAt: Date.now(), value };
   return value;
@@ -147,7 +160,13 @@ export async function resolveHarness(projectConfig = {}) {
   const status = await listHarnesses();
   const id = status.recommended;
   if (!id) {
-    throw new Error('没有可用执行器；请安装 Hermes、OpenClaw 或 Codex CLI');
+    throw new Error('没有可用执行器；请安装 DeepSeek Harness、Hermes、OpenClaw 或 Codex CLI');
   }
-  return { ...config, id, definition: getHarnessDefinition(id), resolvedFrom: 'auto' };
+  return {
+    ...config,
+    id,
+    ...(id === 'deepseek-harness' ? { provider: null, model: null, reasoning: null } : {}),
+    definition: getHarnessDefinition(id),
+    resolvedFrom: 'auto'
+  };
 }

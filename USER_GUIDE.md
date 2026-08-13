@@ -7,13 +7,30 @@ npm install
 npm start
 ```
 
-打开 `http://127.0.0.1:3456/`。左下角会显示已安装的 Hermes、OpenClaw 或 Codex 执行器。
+打开 `http://127.0.0.1:3456/`。左下角会显示已安装的 DeepSeek Harness、Hermes、OpenClaw 或 Codex 执行器。
 
 ## 最短使用路径
 
 ### 1. 建立项目
 
-创建项目时只需要名称和阶段目标。默认“自动选择”已安装执行器，也可逐项目指定 Hermes、OpenClaw、Codex、provider 和 model。API key 只在执行器自身配置，不填入 OpenManager。
+创建项目时只需要名称和阶段目标。默认“自动选择”已安装执行器，也可逐项目指定 DeepSeek Harness、Hermes、OpenClaw、Codex、provider 和 model。API key 只在执行器自身配置，不填入 OpenManager。选择 DSH 时，provider 与 model 会禁用，因为模型、凭据和权限以 DSH 设置为准。
+
+## 与 DeepSeek Harness 一起使用
+
+OpenManager 有两种 DSH 用法：
+
+1. 在 OpenManager 项目里选择 `DeepSeek Harness`，点击“开始推进”，由 DSH headless 执行当前下一步。
+2. 把 OpenManager 安装成 DSH Cordis 插件，在 DSH Web 对话里读取或更新 OpenManager 项目。
+
+源码安装：
+
+```bash
+npm install -g @deepseek-ai/dsh@latest
+node cli.js dsh install
+node cli.js dsh doctor
+```
+
+然后分别运行 `npm start` 与 `dsh web`。插件的持久写入都会要求确认；记忆只会进入待审核收件箱，不会直接变成长期记忆。完整说明见 [`docs/deepseek-harness.zh-CN.md`](./docs/deepseek-harness.zh-CN.md)。
 
 ### 2. 写清项目焦点
 
@@ -107,6 +124,7 @@ projects/<project>/
 在启动 OpenManager 的同一 shell 中运行：
 
 ```bash
+dsh --version
 hermes --version
 openclaw --version
 codex --version

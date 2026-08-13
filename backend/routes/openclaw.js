@@ -2,7 +2,7 @@ import { spawn } from 'child_process';
 import { existsSync, statSync } from 'fs';
 import { mkdir, open as openFile, readFile, writeFile } from 'fs/promises';
 import { basename, join } from 'path';
-import { DEFAULT_AGENT_ID, DEFAULT_MODEL, HOME_DIR, RUNTIME_DEFAULTS, WORKSPACE_DIR } from '../context.js';
+import { DEFAULT_AGENT_ID, DEFAULT_MODEL, HOME_DIR, PORT, RUNTIME_DEFAULTS, WORKSPACE_DIR } from '../context.js';
 import {
   appendSessionEntry,
   getRecentSessionEntries,
@@ -1130,6 +1130,89 @@ async function runHermesChatTurn({ project, session, message, contextNote, execu
   });
 }
 
+async function runDeepSeekHarnessChatTurn({ project, session, message, contextNote, executionConfig, harness, control, onProcess = () => {}, onEvent = () => {} }) {
+  onEvent({ type: 'phase', phase: 'context', label: '准备项目上下文' });
+  onEvent({ type: 'phase', phase: 'thinking', label: 'DeepSeek Harness', detail: '正在通过 headless profile 推进项目' });
+
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const definition = harness.definition || getHarnessDefinition('deepseek-harness');
+    const args = ['--profile', 'headless', buildHarnessPrompt({ project, session, message, contextNote })];
+    const child = spawn(definition.command, args, {
+      cwd: executionConfig.cwd,
+      env: {
+        ...process.env,
+        HOME: HOME_DIR,
+        OPENMANAGER_URL: process.env.OPENMANAGER_URL || `http://127.0.0.1:${PORT}`
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    onProcess(child);
+
+    let stdout = '';
+    let stderr = '';
+    const cleanup = () => {
+      clearTimeout(timer);
+      clearTimeout(waitingHintTimer);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      cleanup();
+      resolve({
+        response: '⚠️ DeepSeek Harness 响应超时。运行已停止，OpenManager 中已有的项目数据不受影响。',
+        connected: false,
+        timedOut: true
+      });
+    }, 10 * 60 * 1000);
+    const waitingHintTimer = setTimeout(() => {
+      onEvent({ type: 'phase', phase: 'waiting', label: '正在执行', detail: 'DeepSeek Harness 仍在推理或调用工具' });
+    }, 1800);
+
+    onEvent({
+      type: 'note',
+      detail: `DeepSeek Harness headless · 模型由 DSH 设置管理 · ${executionConfig.cwd}`
+    });
+    child.stdout.on('data', (data) => { stdout += data.toString(); });
+    child.stderr.on('data', (data) => { stderr += data.toString(); });
+    child.on('close', (code) => {
+      cleanup();
+      if (control?.cancelRequested) {
+        resolve({ response: '已停止当前 DeepSeek Harness 运行。', connected: false, stopped: true });
+        return;
+      }
+      if (code !== 0) {
+        resolve({
+          response: `⚠️ DeepSeek Harness 执行失败\n\n${stderr.trim() || stdout.trim() || `退出码 ${code}`}\n\n请先运行 \`dsh --profile headless "hello"\` 确认模型和凭据已配置。`,
+          connected: false,
+          error: stderr.trim() || stdout.trim() || `exit code ${code}`
+        });
+        return;
+      }
+      resolve({
+        response: stdout.trim() || 'DeepSeek Harness 已完成（无文本输出）。',
+        connected: true,
+        meta: {
+          durationMs: Date.now() - startedAt,
+          agentMeta: {
+            provider: 'deepseek-harness',
+            model: harness.model || 'dsh-profile-default',
+            harness: 'deepseek-harness'
+          }
+        },
+        toolCalls: []
+      });
+    });
+    child.on('error', (error) => {
+      cleanup();
+      resolve({
+        response: `⚠️ DeepSeek Harness 启动失败\n\n${error.message}\n\n请安装 dsh 命令，或设置 \`OPENMANAGER_DSH_BIN\` 为可执行文件路径。`,
+        connected: false,
+        error: error.message
+      });
+    });
+  });
+}
+
 async function runCodexChatTurn({ project, session, message, contextNote, executionConfig, projectConfig, control, onProcess = () => {}, onEvent = () => {} }) {
   onEvent({ type: 'phase', phase: 'context', label: '准备上下文' });
   onEvent({ type: 'phase', phase: 'thinking', label: 'thinking', detail: '等待本地执行器返回结果' });
@@ -1378,6 +1461,21 @@ async function runChatTurn({ project, session, message, control = { cancelReques
       contextNote,
       executionConfig,
       projectConfig,
+      control,
+      onProcess,
+      onEvent
+    });
+  }
+
+  if (harness.id === 'deepseek-harness') {
+    const contextNote = await buildProjectContextNote(project, session, message);
+    return runDeepSeekHarnessChatTurn({
+      project,
+      session,
+      message,
+      contextNote,
+      executionConfig,
+      harness,
       control,
       onProcess,
       onEvent

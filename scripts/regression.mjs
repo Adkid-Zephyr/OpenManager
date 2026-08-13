@@ -62,8 +62,9 @@ await page.route(/\/api\/harnesses\/sync$/, (route) => route.fulfill({
   contentType: 'application/json',
   body: JSON.stringify({
     connected: true,
-    recommended: 'hermes',
+    recommended: 'deepseek-harness',
     adapters: [
+      { id: 'deepseek-harness', label: 'DeepSeek Harness', installed: true, version: '0.1.0-rc.6' },
       { id: 'hermes', label: 'Hermes Agent', installed: true, version: 'v0.20.0' },
       { id: 'openclaw', label: 'OpenClaw', installed: true, version: '2026.7.1-2' }
     ],
@@ -89,7 +90,7 @@ await page.route(/\/api\/harnesses\/chat\/runs\/regression-run(?:\?.*)?$/, (rout
 try {
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: /每次回来/ }).waitFor();
-  await page.getByText('Hermes Agent 已就绪').waitFor();
+  await page.getByText('DeepSeek Harness 已就绪').waitFor();
 
   await page.getByRole('button', { name: '＋ 新建项目' }).click();
   await page.locator('#newProjectName').fill(projectName);
@@ -98,6 +99,13 @@ try {
   await page.locator('#projectTitle').getByText(projectName).waitFor();
   assert.equal(await page.locator('#emptyState').isVisible(), false);
   assert.equal(await page.locator('#runPanel').isVisible(), false);
+  assert.equal(await page.locator('#dshWelcome').isVisible(), true);
+
+  await page.getByRole('button', { name: '管理项目' }).click();
+  await page.locator('#manageProjectHarness').selectOption('deepseek-harness');
+  assert.equal(await page.locator('#manageProjectProvider').isDisabled(), true);
+  assert.equal(await page.locator('#manageProjectModel').isDisabled(), true);
+  await page.locator('#projectManagerModal .btn.subtle').click();
 
   await page.locator('#outcomeInput').fill('交付一个可信赖的跨 Agent 项目连续性工作台');
   await page.locator('#nextActionInput').fill('完成可审核记忆闭环');
@@ -141,6 +149,7 @@ try {
   await page.getByRole('button', { name: '管理项目' }).click();
   await page.locator('#manageProjectDesc').fill('只做项目焦点、任务、会话与可控记忆。');
   await page.locator('#manageProjectHarness').selectOption('hermes');
+  assert.equal(await page.locator('#manageProjectProvider').isDisabled(), false);
   await page.locator('#manageProjectProvider').fill('deepseek');
   await page.locator('#manageProjectModel').fill('deepseek-v4-pro');
   await page.locator('#projectManagerModal .btn.primary').click();

@@ -11,7 +11,7 @@
   <img alt="license" src="https://img.shields.io/github/license/Adkid-Zephyr/OpenManager?style=flat-square">
   <img alt="node" src="https://img.shields.io/badge/node-20%2B-1F7A5A?style=flat-square">
   <img alt="local first" src="https://img.shields.io/badge/local--first-yes-1B2F78?style=flat-square">
-  <img alt="agent harnesses" src="https://img.shields.io/badge/harness-Hermes%20%7C%20OpenClaw%20%7C%20Codex-2347D3?style=flat-square">
+  <img alt="agent harnesses" src="https://img.shields.io/badge/harness-DSH%20%7C%20Hermes%20%7C%20OpenClaw%20%7C%20Codex-2347D3?style=flat-square">
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@ It keeps four things together:
 - recent work sessions and project tasks
 - durable memory that is written only after you approve it
 
-Hermes, OpenClaw, and Codex can all be runtimes. OpenManager is the stable continuity layer above them.
+DeepSeek Harness (DSH), Hermes, OpenClaw, and Codex can all be runtimes. OpenManager is the stable continuity layer above them. OpenManager also ships as a native DSH Cordis bundle, so a DSH agent can read a project pulse and, with approval, commit tasks, focus, and memory candidates.
 
 <p align="center">
   <img src="./docs/screenshots/overview.png" alt="OpenManager project pulse and memory inbox" width="100%">
@@ -66,7 +66,7 @@ OpenManager deliberately does **not** duplicate a harness's tools, credentials, 
 Requirements:
 
 - Node.js 20+
-- at least one supported CLI: [Hermes Agent](https://github.com/NousResearch/hermes-agent), [OpenClaw](https://docs.openclaw.ai/install), or Codex
+- at least one supported CLI: [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), [Hermes Agent](https://github.com/NousResearch/hermes-agent), [OpenClaw](https://docs.openclaw.ai/install), or Codex
 
 ```bash
 git clone https://github.com/Adkid-Zephyr/OpenManager.git
@@ -77,7 +77,27 @@ npm start
 
 Open [http://127.0.0.1:3456/](http://127.0.0.1:3456/).
 
-OpenManager probes registered local adapters, recommends an installed runtime, and lets each project override it. Verified integration baselines are Hermes Agent `0.20.0` and OpenClaw `2026.7.1-2`.
+OpenManager probes registered local adapters, recommends an installed runtime, and lets each project override it. Verified integration baselines include DeepSeek Harness `0.1.0-rc.6`, Hermes Agent `0.20.0`, and OpenClaw `2026.7.1-2`.
+
+## DeepSeek Harness plugin
+
+From a source checkout:
+
+```bash
+npm install -g @deepseek-ai/dsh@latest
+npm install
+node cli.js dsh install
+node cli.js dsh doctor
+```
+
+Run OpenManager and DSH in two terminals:
+
+```bash
+npm start   # lightweight continuity workbench: http://127.0.0.1:3456
+dsh web     # complete DSH agent UI: http://127.0.0.1:3080
+```
+
+The bundle installs into both `web` and `headless` profiles. In DSH Web, read operations are immediate; persistent OpenManager writes ask for approval. Headless runs have no interactive approval answerer, so writes fail closed. See the [DSH integration guide](./docs/deepseek-harness.md).
 
 ## How Memory Works
 
@@ -123,6 +143,8 @@ Old `session-*.md` data is migrated lazily. The Classic UI remains available for
 - `OPENCLAW_WORKSPACE_DIR` — legacy-compatible workspace override
 - `OPENCLAW_HOME` — OpenClaw home directory
 - `OPENMANAGER_ALLOWED_ORIGINS` — comma-separated additional browser origins
+- `OPENMANAGER_DSH_BIN` — absolute DSH executable override
+- `OPENMANAGER_URL` — loopback OpenManager URL used by the DSH plugin; defaults to `http://127.0.0.1:3456`
 
 Without an override, new installs use `~/.openmanager/workspace`. If an existing managed project directory is found in the old OpenClaw workspace, OpenManager reuses it so upgrades do not hide data.
 
@@ -152,6 +174,7 @@ The browser regression covers the complete core loop: project creation, pulse, t
 
 - [Usage guide](./USER_GUIDE.md)
 - [Harness adapters and DeepSeek setup](./docs/harness-adapters.md)
+- [DeepSeek Harness plugin and architecture](./docs/deepseek-harness.md)
 - [Core product boundary](./docs/core-features.md)
 - [Project map](./docs/project-map.md)
 - [Regression checklist](./docs/regression-checklist.md)

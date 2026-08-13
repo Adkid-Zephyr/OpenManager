@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { filterAvailableModels, parseOpenClawLogLines, runCommand } from '../backend/lib/openclaw-cli.js';
 import { validateProjectName } from '../backend/context.js';
+import { isIntegrationRoute } from '../backend/lib/router.js';
 import {
   appendApprovedMemory,
   buildMemoryCandidates,
@@ -9,6 +10,8 @@ import {
   normalizeFocus
 } from '../backend/lib/project-pulse.js';
 import { normalizeHarnessConfig, validateHarnessConfig } from '../backend/lib/harness-registry.js';
+import { OpenManagerService } from '../integrations/deepseek-harness/service.js';
+import { apply as applyOpenManagerTools } from '../integrations/deepseek-harness/tools.js';
 
 const logs = parseOpenClawLogLines('{"time":"2026-01-01","0":"ready","_meta":{"logLevelName":"DEBUG"}}\nplain line\n');
 assert.equal(logs.length, 2);
@@ -58,5 +61,73 @@ assert.equal(validateHarnessConfig({ id: 'hermes', provider: 'deepseek', model: 
 assert.equal(validateHarnessConfig({ id: 'openclaw', model: 'deepseek/deepseek-v4-pro' }).transport, 'local');
 assert.throws(() => validateHarnessConfig({ id: 'shell' }), /不支持的执行器/);
 assert.throws(() => validateHarnessConfig({ id: 'hermes', model: 'sk-not-a-model' }), /不能包含 API key/);
+
+assert.deepEqual(validateHarnessConfig({
+  id: 'deepseek-harness',
+  provider: 'ignored',
+  model: 'ignored',
+  reasoning: 'high'
+}), {
+  id: 'deepseek-harness',
+  provider: null,
+  model: null,
+  reasoning: null,
+  transport: 'local'
+});
+assert.equal(isIntegrationRoute('/api/projects/demo/pulse'), true);
+assert.equal(isIntegrationRoute('/api/projects/demo/tasks/7/complete'), true);
+assert.equal(isIntegrationRoute('/api/projects/demo/memory/shared'), false);
+
+const originalFetch = globalThis.fetch;
+let requestedUrl = '';
+let requestedOptions = null;
+globalThis.fetch = async (url, options) => {
+  requestedUrl = String(url);
+  requestedOptions = options;
+  return new Response(JSON.stringify({ success: true, task: { id: 1 } }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' }
+  });
+};
+try {
+  const service = new OpenManagerService({ baseUrl: 'http://127.0.0.1:3456', requestTimeoutMs: 15000 });
+  const created = await service.createTask('中文 项目', 'Ship it', 'stable-1');
+  assert.equal(created.task.id, 1);
+  assert.equal(requestedUrl, 'http://127.0.0.1:3456/api/projects/%E4%B8%AD%E6%96%87%20%E9%A1%B9%E7%9B%AE/tasks');
+  assert.deepEqual(JSON.parse(requestedOptions.body), { description: 'Ship it', idempotencyKey: 'stable-1' });
+  assert.throws(
+    () => new OpenManagerService({ baseUrl: 'https://example.com', requestTimeoutMs: 15000 }),
+    /loopback/
+  );
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
+const registeredTools = [];
+let preExecute;
+const fakeOpenManager = {
+  readPulse: async () => ({}),
+  createTask: async () => ({}),
+  completeTask: async () => ({}),
+  updateFocus: async () => ({}),
+  proposeMemory: async () => ({})
+};
+applyOpenManagerTools({
+  tools: { register: (tool) => registeredTools.push(tool) },
+  openManager: fakeOpenManager,
+  on: (event, listener) => { if (event === 'tools/pre-execute') preExecute = listener; }
+});
+assert.deepEqual(registeredTools.map((tool) => tool.name), [
+  'openmanager_read_pulse',
+  'openmanager_create_task',
+  'openmanager_complete_task',
+  'openmanager_update_focus',
+  'openmanager_propose_memory'
+]);
+assert.deepEqual(await preExecute({ name: 'openmanager_create_task' }, async () => ({ kind: 'allow' })), {
+  kind: 'ask',
+  reason: 'openmanager_create_task commits data outside the Cordis-revertible runtime boundary. Confirm this persistent OpenManager write.'
+});
+assert.deepEqual(await preExecute({ name: 'openmanager_read_pulse' }, async () => ({ kind: 'allow' })), { kind: 'allow' });
 
 console.log('Unit checks passed.');

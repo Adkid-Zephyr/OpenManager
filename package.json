@@ -7,6 +7,28 @@
   "bin": {
     "openmanager": "./cli.js"
   },
+  "files": [
+    "backend/",
+    "dist/",
+    "docs/",
+    "frontend/",
+    "integrations/",
+    "scripts/",
+    "api.js",
+    "app.html",
+    "cli.js",
+    "manual.html",
+    "server.js",
+    "README.md",
+    "README.zh-CN.md",
+    "USER_GUIDE.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./integrations/deepseek-harness/cordis.patch.yml"
+    }
+  },
   "scripts": {
     "build": "vite build && node scripts/sync-compat.mjs",
     "start": "npm run build && node server.js",
@@ -28,6 +50,9 @@
     "hermes-agent",
     "ai-agent",
     "agent-harness",
+    "deepseek-harness",
+    "cordis",
+    "dsh-plugin",
     "memory",
     "project-continuity",
     "workspace",
@@ -35,6 +60,10 @@
     "local-first"
   ],
   "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6",
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
   "devDependencies": {
     "playwright": "^1.62.1",
     "typescript": "^5.9.3",

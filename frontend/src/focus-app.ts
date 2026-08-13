@@ -44,7 +44,12 @@ function renderSync() {
   $('syncLabel').textContent = selected ? `${selected.label} 已就绪` : '没有可用执行器';
   $('syncMeta').textContent = installed.length
     ? installed.map((adapter) => `${adapter.label} ${String(adapter.version || '').split('\n')[0]}`).join(' · ')
-    : '安装 Hermes、OpenClaw 或 Codex CLI 后刷新';
+    : '安装 DeepSeek Harness、Hermes、OpenClaw 或 Codex CLI 后刷新';
+}
+
+function selectedHarnessId() {
+  const configured = state.pulse?.project?.harness?.id;
+  return !configured || configured === 'auto' ? state.sync?.recommended : configured;
 }
 
 function renderTasks(tasks) {
@@ -97,6 +102,7 @@ function renderPulse() {
   renderTasks(pulse.tasks || []);
   renderSessions(pulse.sessions || [], pulse.project.currentSession);
   renderMemory(pulse.memory || { candidates: [], pendingCount: 0 });
+  $('dshWelcome').hidden = selectedHarnessId() !== 'deepseek-harness';
   if (state.sync) renderSync();
 }
 
@@ -129,6 +135,18 @@ async function syncHarnesses() {
   $('syncLabel').textContent = '正在检查执行器…';
   state.sync = await api.harnesses.sync();
   renderSync();
+  if (state.pulse) $('dshWelcome').hidden = selectedHarnessId() !== 'deepseek-harness';
+}
+
+function syncHarnessFields(prefix) {
+  const isDsh = $(`${prefix}Harness`).value === 'deepseek-harness';
+  const provider = $(`${prefix}Provider`);
+  const model = $(`${prefix}Model`);
+  provider.disabled = isDsh;
+  model.disabled = isDsh;
+  $(`${prefix}HarnessHelp`).textContent = isDsh
+    ? 'DeepSeek Harness 的模型、凭据和权限在 DSH 设置中管理；OpenManager 只传递项目焦点。'
+    : 'API key 留在执行器自己的本地配置中，OpenManager 不读取也不保存它。';
 }
 
 async function persistFocus(showConfirmation = false) {
@@ -223,7 +241,10 @@ async function pollRun() {
   state.pollTimer = window.setTimeout(pollRun, 900);
 }
 
-function showCreateProjectModal() { $('createProjectModal').classList.add('active'); }
+function showCreateProjectModal() {
+  $('createProjectModal').classList.add('active');
+  syncHarnessFields('newProject');
+}
 function hideCreateProjectModal() { $('createProjectModal').classList.remove('active'); }
 function showMemoryEditor() {
   $('sharedMemoryInput').value = state.pulse?.memory?.shared || '';
@@ -278,6 +299,7 @@ function showProjectManager() {
   $('manageProjectHarness').value = harness.id || 'auto';
   $('manageProjectProvider').value = harness.provider || '';
   $('manageProjectModel').value = harness.model || '';
+  syncHarnessFields('manageProject');
   $('projectManagerModal').classList.add('active');
 }
 function hideProjectManager() { $('projectManagerModal').classList.remove('active'); }
@@ -328,7 +350,8 @@ Object.assign(window, {
   selectProject, syncHarnesses, saveFocus, addTask, toggleTask, deleteTask,
   reviewMemory, startProject, showCreateProjectModal, hideCreateProjectModal,
   createProject, createSession, openConversation, showMemoryEditor, hideMemoryEditor,
-  saveSharedMemory, showProjectManager, hideProjectManager, saveProjectBasics, deleteCurrentProject
+  saveSharedMemory, showProjectManager, hideProjectManager, saveProjectBasics, deleteCurrentProject,
+  syncHarnessFields
 });
 
 init().catch((error) => {

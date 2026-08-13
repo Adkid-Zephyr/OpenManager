@@ -5,7 +5,7 @@ import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { extname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { HOST, PORT, PROJECTS_DIR } from './context.js';
+import { HOST, PORT, PROJECTS_DIR, assertLoopbackRequest } from './context.js';
 import { fileRoutes } from './routes/files.js';
 import { openclawRoutes } from './routes/openclaw.js';
 import { projectRoutes } from './routes/projects.js';
@@ -13,7 +13,7 @@ import { pulseRoutes } from './routes/pulse.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { systemRoutes } from './routes/system.js';
 import { taskRoutes } from './routes/tasks.js';
-import { matchRoute, parseBody, parseQuery, sendJson } from './lib/router.js';
+import { isIntegrationRoute, matchRoute, parseBody, parseQuery, sendJson } from './lib/router.js';
 
 const APP_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST_ROOT = resolve(APP_ROOT, 'dist');
@@ -130,6 +130,14 @@ const server = http.createServer(async (req, res) => {
     if (!corsAllowed) {
       sendJson(res, 403, { error: 'Origin not allowed' });
       return;
+    }
+    if (!req.headers.origin && isIntegrationRoute(req.url)) {
+      try {
+        assertLoopbackRequest(req);
+      } catch (error) {
+        sendJson(res, 403, { error: error.message });
+        return;
+      }
     }
   }
 

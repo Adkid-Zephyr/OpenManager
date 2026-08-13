@@ -14,6 +14,21 @@ function normalizeString(value) {
   return String(value || '').trim();
 }
 
+function isLoopbackHost(value) {
+  const host = normalizeString(value).toLowerCase();
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+}
+
+export function assertLoopbackRequest(req) {
+  const address = String(req?.socket?.remoteAddress || '').toLowerCase();
+  if (address !== '127.0.0.1' && address !== '::1' && address !== '::ffff:127.0.0.1') {
+    throw new Error('OpenManager integration API only accepts loopback clients');
+  }
+  if (!isLoopbackHost(HOST)) {
+    throw new Error('OpenManager integration API is disabled when HOST is not loopback');
+  }
+}
+
 function normalizePath(path) {
   return normalizeString(path).replace(/\/+$/, '');
 }

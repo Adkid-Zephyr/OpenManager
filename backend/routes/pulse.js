@@ -29,6 +29,7 @@ async function readProjectState(project) {
   const tasksPath = join(project.path, 'tasks', 'tasks.json');
   const sharedPath = join(project.path, 'memory', 'shared.md');
   const reviewPath = join(project.path, 'memory', '.review.json');
+  const integrationCandidatesPath = join(project.path, 'memory', '.integration-candidates.json');
   const config = await readJson(configPath, {});
   const tasksData = await readJson(tasksPath, { tasks: [], nextId: 1 });
   const shared = existsSync(sharedPath) ? await readFile(sharedPath, 'utf-8') : '';
@@ -39,12 +40,23 @@ async function readProjectState(project) {
     facts: await readSessionFactsState(project.path, session.id)
   })));
   const review = await readJson(reviewPath, { items: {} });
-  const candidates = buildMemoryCandidates(sessionStates, review);
+  const integrationCandidates = await readJson(integrationCandidatesPath, { items: [] });
+  const sessionCandidates = buildMemoryCandidates(sessionStates, review);
+  const externalCandidates = (integrationCandidates.items || []).map((candidate) => ({
+    ...candidate,
+    status: review.items?.[candidate.id]?.status || 'pending',
+    reviewedAt: review.items?.[candidate.id]?.reviewedAt || null
+  }));
+  const candidates = [...sessionCandidates, ...externalCandidates]
+    .filter((candidate, index, all) => all.findIndex((item) => item.id === candidate.id) === index)
+    .sort((left, right) => String(right.sourceTime || '').localeCompare(String(left.sourceTime || '')))
+    .slice(0, 30);
 
   return {
     configPath,
     sharedPath,
     reviewPath,
+    integrationCandidatesPath,
     config,
     tasks: tasksData.tasks || [],
     shared,
@@ -79,16 +91,62 @@ export const pulseRoutes = {
     };
   },
 
+  'POST /api/projects/:name/memory/candidates': async (body, params) => {
+    const { project } = await getProjectOrThrow(params.name);
+    const text = String(body.text || '').replace(/\r/g, '').trim();
+    const type = String(body.type || 'context').trim().toLowerCase();
+    const sourceSession = String(body.sourceSession || 'deepseek-harness').trim();
+    const sourceName = String(body.sourceName || 'DeepSeek Harness').trim();
+    const idempotencyKey = String(body.idempotencyKey || '').trim();
+    if (!text || text.length > 240) throw new Error('记忆候选必须为 1-240 个字符');
+    if (!['decision', 'constraint', 'todo', 'preference', 'context'].includes(type)) {
+      throw new Error('记忆类型无效');
+    }
+    if (!idempotencyKey || idempotencyKey.length > 120) {
+      throw new Error('idempotencyKey 必须为 1-120 个字符');
+    }
+    if (!sourceSession || sourceSession.length > 160 || !sourceName || sourceName.length > 160) {
+      throw new Error('记忆来源无效');
+    }
+
+    const state = await readProjectState(project);
+    const store = await readJson(state.integrationCandidatesPath, { items: [] });
+    const existing = (store.items || []).find((item) => item.idempotencyKey === idempotencyKey);
+    if (existing) {
+      if (existing.type !== type || existing.text !== text || existing.sourceSession !== sourceSession) {
+        throw new Error('idempotencyKey 已用于另一条记忆候选');
+      }
+      return { success: true, candidate: existing, repeated: true };
+    }
+
+    const candidate = {
+      type,
+      text,
+      sourceSession,
+      sourceName,
+      sourceTime: new Date().toISOString(),
+      idempotencyKey
+    };
+    candidate.id = memoryCandidateId(candidate);
+    store.items = [...(store.items || []), candidate].slice(-100);
+    await writeFile(state.integrationCandidatesPath, JSON.stringify(store, null, 2));
+    return { success: true, candidate, repeated: false };
+  },
+
   'POST /api/projects/:name/focus': async (body, params) => {
     const { project } = await getProjectOrThrow(params.name);
     const configPath = join(project.path, '.project.json');
     const config = await readJson(configPath, {});
-    const focus = normalizeFocus({
-      ...body,
-      updatedAt: new Date().toISOString()
-    });
+    const current = normalizeFocus(config.focus);
+    const requested = normalizeFocus(body);
+    if (current.outcome === requested.outcome
+      && current.nextAction === requested.nextAction
+      && current.blocker === requested.blocker) {
+      return { success: true, focus: current, repeated: true };
+    }
+    const focus = { ...requested, updatedAt: new Date().toISOString() };
     await writeFile(configPath, JSON.stringify({ ...config, focus, schemaVersion: Math.max(3, config.schemaVersion || 0) }, null, 2));
-    return { success: true, focus };
+    return { success: true, focus, repeated: false };
   },
 
   'POST /api/projects/:name/memory/review': async (body, params) => {

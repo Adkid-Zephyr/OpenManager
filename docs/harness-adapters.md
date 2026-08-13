@@ -21,12 +21,26 @@ Never put an API key in this file. OpenManager passes only non-secret provider/m
 
 | Adapter | Execution contract | Notes |
 | --- | --- | --- |
-| `auto` | chooses installed Hermes, then OpenClaw, then Codex | Good default for new projects |
+| `auto` | chooses installed Hermes, then OpenClaw, Codex, or DSH | Preserves the historical default order; select DSH explicitly for a DSH project |
+| `deepseek-harness` | `dsh --profile headless "<task>"` | Model, credentials, tools, and permission mode stay in DSH |
 | `hermes` | `hermes -z ... --in <project>` | One-shot execution; OpenManager owns session continuity |
 | `openclaw` | `openclaw agent ... --json` | Legacy Gateway projects stay on Gateway; new local configs use `--local` |
 | `codex` | `codex exec ... --json --ephemeral` | Local project execution compatibility |
 
-The registry never accepts an arbitrary command from project data. Binary overrides are administrator environment variables: `OPENMANAGER_HERMES_BIN`, `OPENMANAGER_OPENCLAW_BIN`, and `OPENMANAGER_CODEX_BIN`.
+The registry never accepts an arbitrary command from project data. Binary overrides are administrator environment variables: `OPENMANAGER_DSH_BIN`, `OPENMANAGER_HERMES_BIN`, `OPENMANAGER_OPENCLAW_BIN`, and `OPENMANAGER_CODEX_BIN`.
+
+## DeepSeek Harness
+
+Install the official preview CLI, then select `DeepSeek Harness` for a project. OpenManager calls DSH's shipped `headless` profile and sends only the current request plus bounded project continuity context.
+
+```bash
+npm install -g @deepseek-ai/dsh@latest
+dsh --version
+```
+
+Configure model routes and credentials in DSH itself. OpenManager disables its provider/model inputs when DSH is selected because DSH is the sole source of truth for those settings.
+
+OpenManager also provides a Cordis plugin bundle for the opposite direction—using OpenManager tools from DSH Web. Follow [the native DSH integration guide](./deepseek-harness.md).
 
 ## DeepSeek V4 Pro
 
@@ -54,10 +68,6 @@ openclaw plugins install @openclaw/deepseek-provider
 openclaw onboard
 openclaw config set agents.defaults.model.primary '"deepseek/deepseek-v4-pro"' --strict-json
 ```
-
-## Future DeepSeek Harness
-
-As of this adapter baseline, OpenManager does not claim support for an official DeepSeek Harness CLI because no stable official command contract has been integrated. The UI exposes it only as a planned adapter and deliberately does not execute third-party commands with the same name. When an official contract ships, it can be added as one new registry definition and runner without migrating project data or memory.
 
 ## Compatibility
 

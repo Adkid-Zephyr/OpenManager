@@ -52,10 +52,10 @@ async function waitForServer() {
 }
 
 async function seed() {
-  await post('/api/projects', { name: projectName, description: '让 Agent 用户更换执行器后仍能从正确位置继续。', harness: { id: 'hermes', provider: 'deepseek', model: 'deepseek-v4-pro', transport: 'local' } });
+  await post('/api/projects', { name: projectName, description: '让 Agent 用户更换执行器后仍能从正确位置继续。', harness: { id: 'deepseek-harness', transport: 'local' } });
   await post(`/api/projects/${encodeURIComponent(projectName)}/focus`, {
     outcome: '交付可信赖的项目连续性与可控记忆闭环',
-    nextAction: '邀请首批 Hermes 与 OpenClaw 用户完成真实项目试用',
+    nextAction: '邀请首批 DSH 用户完成真实项目试用',
     blocker: '还缺少不同规模项目的使用反馈'
   });
   await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '完成 0.3.0 发布说明' });
@@ -84,7 +84,8 @@ try {
   await page.route(/\/api\/harnesses\/sync$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ connected: true, recommended: 'hermes', adapters: [
+    body: JSON.stringify({ connected: true, recommended: 'deepseek-harness', adapters: [
+      { id: 'deepseek-harness', label: 'DeepSeek Harness', installed: true, version: '0.1.0-rc.6' },
       { id: 'hermes', label: 'Hermes Agent', installed: true, version: 'v0.20.0' },
       { id: 'openclaw', label: 'OpenClaw', installed: true, version: '2026.7.1-2' }
     ] })

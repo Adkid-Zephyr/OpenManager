@@ -18,13 +18,32 @@ export const taskRoutes = {
 
   'POST /api/projects/:name/tasks': async (body, params) => {
     const { name } = params;
-    const { description } = body;
+    const description = String(body.description || '').trim();
+    const idempotencyKey = body.idempotencyKey === undefined || body.idempotencyKey === null
+      ? null
+      : String(body.idempotencyKey).trim();
+    if (!description || description.length > 500) {
+      throw new Error('任务描述必须为 1-500 个字符');
+    }
+    if (idempotencyKey && idempotencyKey.length > 120) {
+      throw new Error('idempotencyKey 不能超过 120 个字符');
+    }
     const { project } = await getProjectOrThrow(name);
     const tasksPath = join(project.path, 'tasks', 'tasks.json');
 
     const tasksData = existsSync(tasksPath)
       ? JSON.parse(await readFile(tasksPath, 'utf-8'))
       : { tasks: [], nextId: 1 };
+
+    if (idempotencyKey) {
+      const existing = tasksData.tasks.find((task) => task.idempotencyKey === idempotencyKey);
+      if (existing) {
+        if (existing.description !== description) {
+          throw new Error('idempotencyKey 已用于另一条任务内容');
+        }
+        return { success: true, task: existing, repeated: true };
+      }
+    }
 
     const maxId = tasksData.tasks.reduce((max, task) => Math.max(max, task.id), 0);
     const newId = Math.max(maxId + 1, tasksData.nextId);
@@ -33,7 +52,8 @@ export const taskRoutes = {
       id: newId,
       description,
       createdAt: new Date().toISOString(),
-      completed: false
+      completed: false,
+      ...(idempotencyKey ? { idempotencyKey } : {})
     };
 
     tasksData.tasks.push(task);
@@ -41,6 +61,27 @@ export const taskRoutes = {
     await writeFile(tasksPath, JSON.stringify(tasksData, null, 2));
 
     return { success: true, task };
+  },
+
+  'POST /api/projects/:name/tasks/:id/complete': async (_body, params) => {
+    const { name, id } = params;
+    if (!/^\d+$/.test(String(id))) throw new Error('任务 ID 无效');
+    const { project } = await getProjectOrThrow(name);
+    const tasksPath = join(project.path, 'tasks', 'tasks.json');
+    const tasksData = JSON.parse(await readFile(tasksPath, 'utf-8'));
+    const task = tasksData.tasks.find((item) => item.id === Number.parseInt(id, 10));
+
+    if (!task) {
+      throw new Error('任务不存在');
+    }
+    if (task.completed) {
+      return { success: true, task, repeated: true };
+    }
+
+    task.completed = true;
+    task.completedAt = new Date().toISOString();
+    await writeFile(tasksPath, JSON.stringify(tasksData, null, 2));
+    return { success: true, task, repeated: false };
   },
 
   'POST /api/projects/:name/tasks/:id/toggle': async (_body, params) => {
