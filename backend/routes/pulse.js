@@ -13,6 +13,7 @@ import {
   readSessionFactsState,
   readSessionHotState
 } from '../lib/memory-store.js';
+import { normalizeHarnessConfig } from '../lib/harness-registry.js';
 
 async function readJson(path, fallback) {
   if (!existsSync(path)) return fallback;
@@ -64,7 +65,8 @@ export const pulseRoutes = {
         description: state.config.description || project.description || '',
         focus: normalizeFocus(state.config.focus),
         currentSession: state.config.currentSession || null,
-        agentId: state.config.agentId || null
+        agentId: state.config.agentId || null,
+        harness: normalizeHarnessConfig(state.config)
       },
       sessions: state.sessions,
       tasks: state.tasks,
@@ -85,7 +87,7 @@ export const pulseRoutes = {
       ...body,
       updatedAt: new Date().toISOString()
     });
-    await writeFile(configPath, JSON.stringify({ ...config, focus, schemaVersion: 2 }, null, 2));
+    await writeFile(configPath, JSON.stringify({ ...config, focus, schemaVersion: Math.max(3, config.schemaVersion || 0) }, null, 2));
     return { success: true, focus };
   },
 

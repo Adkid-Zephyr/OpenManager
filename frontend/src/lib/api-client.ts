@@ -212,6 +212,28 @@ export function createClient(base = resolveBase()) {
           body: JSON.stringify(payload)
         })
     },
+    harnesses: {
+      sync: () => json('/api/harnesses/sync'),
+      list: () => json('/api/harnesses'),
+      chatStart: (payload: unknown) =>
+        json('/api/harnesses/chat/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
+      chatStatus: (runId: string, cursor = 0) =>
+        json(`/api/harnesses/chat/runs/${encodeURIComponent(runId)}?cursor=${encodeURIComponent(cursor)}`),
+      stopChatRun: (runId: string) =>
+        json(`/api/harnesses/chat/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' }),
+      chatSessionRun: (project: string, sessionId: string, cursor = 0) =>
+        json(`/api/harnesses/chat/session/${encodeURIComponent(sessionId)}?project=${encodeURIComponent(project || '')}&cursor=${encodeURIComponent(cursor)}`),
+      chat: (payload: unknown) =>
+        json('/api/harnesses/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+    },
     skills: {
       list: () => json('/api/skills/list'),
       toggle: (name: string, enabled: boolean) =>

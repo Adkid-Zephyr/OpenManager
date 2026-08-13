@@ -7,13 +7,13 @@ npm install
 npm start
 ```
 
-打开 `http://127.0.0.1:3456/`。左下角会显示 OpenClaw 版本，以及记忆和原生会话是否可访问。
+打开 `http://127.0.0.1:3456/`。左下角会显示已安装的 Hermes、OpenClaw 或 Codex 执行器。
 
 ## 最短使用路径
 
 ### 1. 建立项目
 
-创建项目时只需要名称和阶段目标。无需先选择模型、Agent 或 Skills；这些继续使用当前 OpenClaw 环境。
+创建项目时只需要名称和阶段目标。默认“自动选择”已安装执行器，也可逐项目指定 Hermes、OpenClaw、Codex、provider 和 model。API key 只在执行器自身配置，不填入 OpenManager。
 
 ### 2. 写清项目焦点
 
@@ -21,7 +21,7 @@ npm start
 - **下一步行动**：只写当前最重要的一件事
 - **当前阻碍**：没有则留空
 
-点击“开始推进”时，焦点会先保存，再和已确认的项目记忆一起交给 OpenClaw。
+点击“开始推进”时，焦点会先保存，再和已确认的项目记忆一起交给当前执行器。
 
 ### 3. 处理记忆收件箱
 
@@ -35,7 +35,7 @@ npm start
 
 ### 4. 继续工作
 
-- “开始推进”在当前线程中直接调用 OpenClaw
+- “开始推进”在当前线程中直接调用所选执行器
 - “新工作线程”创建一条独立会话并进入 Classic 对话
 - “最近工作”打开已有会话；项目和会话会通过 URL 深链恢复
 
@@ -59,9 +59,15 @@ projects/<project>/
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "name": "OpenManager",
   "currentSession": "session-xxx",
+  "harness": {
+    "id": "hermes",
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "transport": "local"
+  },
   "focus": {
     "outcome": "交付可验证的产品连续性闭环",
     "nextAction": "完成真实用户试用",
@@ -79,7 +85,7 @@ projects/<project>/
 - `summary.md`：阶段压缩摘要
 - `shared.md`：用户明确确认的项目长期记忆
 
-原则是：原始信息尽量完整保存，真正注入 OpenClaw 的上下文保持短而相关。
+原则是：原始信息尽量完整保存，真正注入执行器的上下文保持短而相关。
 
 ## Classic 兼容界面
 
@@ -87,25 +93,26 @@ projects/<project>/
 
 ## 运行目录
 
-默认跟随 OpenClaw 配置的工作区，并回退到 `~/.openclaw/workspace`。可用下列变量覆盖：
+新安装默认使用 `~/.openmanager/workspace`；如果旧 OpenClaw 工作区已经有 OpenManager 项目，会自动继续使用旧目录。可用下列变量覆盖：
 
 - `OPENMANAGER_WORKSPACE_DIR`
+- `OPENMANAGER_HOME`
 - `OPENCLAW_WORKSPACE_DIR`
 - `OPENCLAW_HOME`
 
 ## 常见问题
 
-### 显示“OpenClaw 未连接”
+### 显示“没有可用执行器”
 
 在启动 OpenManager 的同一 shell 中运行：
 
 ```bash
+hermes --version
 openclaw --version
-openclaw memory status --json
-openclaw sessions --all-agents --limit 25 --json
+codex --version
 ```
 
-OpenManager 本身仍可管理本地项目，但“开始推进”需要 OpenClaw 可用。
+OpenManager 本身仍可管理本地项目，但“开始推进”至少需要一个已注册 CLI 可用。
 
 ### 旧项目没有项目焦点
 

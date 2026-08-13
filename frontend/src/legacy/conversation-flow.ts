@@ -153,7 +153,7 @@ export function createConversationFlowController({
     updateConversationActionState(sessionId);
 
     try {
-      const snapshot = await api.openclaw.chatSessionRun(getCurrentProject(), sessionId, 0);
+      const snapshot = await api.harnesses.chatSessionRun(getCurrentProject(), sessionId, 0);
       if (!snapshot || snapshot.found === false || !snapshot.runId || snapshot.done) {
         showToast('当前没有可重新连接的运行', '#64748b');
         return;
@@ -190,7 +190,7 @@ export function createConversationFlowController({
     updateConversationActionState(sessionId);
 
     try {
-      const result = await api.openclaw.stopChatRun(runId);
+      const result = await api.harnesses.stopChatRun(runId);
       if (result.error) {
         throw new Error(result.error);
       }
@@ -262,7 +262,7 @@ export function createConversationFlowController({
       let data;
       let thinkingId = null;
       try {
-        const started = await api.openclaw.chatStart({
+        const started = await api.harnesses.chatStart({
           project: getCurrentProject(),
           session: sessionId,
           message: fullMessage
@@ -284,7 +284,7 @@ export function createConversationFlowController({
           detail: `实时日志不可用，已回退到直连模式：${streamError.message}`
         });
 
-        data = await api.openclaw.chat({
+        data = await api.harnesses.chat({
           project: getCurrentProject(),
           session: sessionId,
           message: fullMessage
@@ -312,7 +312,7 @@ export function createConversationFlowController({
           addMessage(data.response, 'error');
         }
       } else {
-        const response = data.response || 'OpenClaw 已处理';
+        const response = data.response || '执行器已处理';
         completeRunStatus(thinkingId, {
           model: data.meta?.agentMeta?.model || null,
           toolCalls: data.toolCalls || []
@@ -334,7 +334,7 @@ export function createConversationFlowController({
       if (fallbackStatusId) {
         completeRunStatus(fallbackStatusId, { error: true });
       }
-      const errorMsg = `调用 OpenClaw 失败：${error.message}`;
+      const errorMsg = `调用执行器失败：${error.message}`;
       if (isConversationOpen(sessionId)) {
         addMessage(errorMsg, 'error');
       }

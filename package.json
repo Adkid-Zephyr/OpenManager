@@ -1,7 +1,7 @@
 {
   "name": "openmanager",
-  "version": "0.2.0",
-  "description": "Project continuity and controlled memory for OpenClaw.",
+  "version": "0.3.0",
+  "description": "Harness-neutral project continuity and controlled memory for AI agents.",
   "type": "module",
   "private": false,
   "bin": {
@@ -25,6 +25,9 @@
   },
   "keywords": [
     "openclaw",
+    "hermes-agent",
+    "ai-agent",
+    "agent-harness",
     "memory",
     "project-continuity",
     "workspace",

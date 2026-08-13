@@ -12,22 +12,22 @@
   <main class="shell">
     <div class="top"><div class="brand">OM · OpenManager</div><a class="back" href="/">返回工作台 →</a></div>
     <h1>回来就能继续，<br>记住什么由你决定。</h1>
-    <p class="lead">OpenManager 是 OpenClaw 上面的一层项目连续性：保留阶段焦点、最近工作和经你确认的长期记忆。</p>
+    <p class="lead">OpenManager 是 Agent 执行器上面的一层项目连续性：保留阶段焦点、最近工作和经你确认的长期记忆。</p>
     <div class="grid">
       <article class="card"><span class="num">01</span><h2>建立项目边界</h2><p>一个真实工作流对应一个项目。不同项目的焦点、任务、会话和记忆互不混合。</p></article>
-      <article class="card"><span class="num">02</span><h2>只写一个下一步</h2><p>阶段结果、唯一下一步、当前阻碍。三项足以让你和 OpenClaw 迅速恢复状态。</p></article>
+      <article class="card"><span class="num">02</span><h2>只写一个下一步</h2><p>阶段结果、唯一下一步、当前阻碍。三项足以让你和当前 Agent 迅速恢复状态。</p></article>
       <article class="card"><span class="num">03</span><h2>审核长期记忆</h2><p>会话中的决策、约束和偏好先进入收件箱；确认后才成为项目长期记忆。</p></article>
-      <article class="card"><span class="num">04</span><h2>开始推进</h2><p>按钮会先保存焦点，再把焦点、已确认记忆和当前会话交给 OpenClaw 执行。</p></article>
+      <article class="card"><span class="num">04</span><h2>开始推进</h2><p>按钮会先保存焦点，再把焦点、已确认记忆和当前会话交给所选执行器。</p></article>
     </div>
     <section>
       <h2>启动</h2>
       <pre>npm install
 npm start</pre>
-      <p>打开 <code>http://127.0.0.1:3456/</code>。左侧状态卡会显示 OpenClaw 是否连接。</p>
+      <p>打开 <code>http://127.0.0.1:3456/</code>。左侧状态卡会显示 Hermes、OpenClaw 或 Codex 是否就绪。</p>
     </section>
     <section><h2>Classic 兼容</h2><p>需要完整对话、上传、日志、Skills、Cron 或 Agent/runtime 设置时，打开 <a href="/classic.html">/classic.html</a>。这些能力不再占据默认主界面。</p></section>
     <section><h2>记忆原则</h2><blockquote>原始信息尽量完整保存；长期记忆必须经用户确认；每次执行只注入短而相关的上下文。</blockquote><p>可在“编辑完整记忆”中直接修订 <code>shared.md</code>。忽略候选不会删除原始会话，只是不让它进入长期层。</p></section>
-    <section><h2>本地数据与安全</h2><p>项目数据默认位于 OpenClaw 工作区的 <code>projects/</code> 下。服务默认只监听 <code>127.0.0.1</code>，没有多用户鉴权，请勿随意暴露到公网或局域网。</p></section>
+    <section><h2>本地数据与安全</h2><p>项目数据默认位于 <code>~/.openmanager/workspace/projects/</code>。旧 OpenClaw 工作区数据会原地兼容。服务默认只监听 <code>127.0.0.1</code>，没有多用户鉴权，请勿随意暴露到公网或局域网。</p></section>
   </main>
 </body>
 </html>

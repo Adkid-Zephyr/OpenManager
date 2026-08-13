@@ -416,7 +416,7 @@ export function createRunStatusController({
       }
 
       while (true) {
-        const snapshot = await api.openclaw.chatStatus(runId, monitor.cursor);
+        const snapshot = await api.harnesses.chatStatus(runId, monitor.cursor);
         if (snapshot.error) {
           throw new Error(snapshot.error);
         }
@@ -459,7 +459,7 @@ export function createRunStatusController({
       return;
     }
 
-    const snapshot = await api.openclaw.chatSessionRun(getCurrentProject(), sessionId, 0);
+    const snapshot = await api.harnesses.chatSessionRun(getCurrentProject(), sessionId, 0);
     if (!snapshot || snapshot.found === false || !snapshot.runId || snapshot.done) {
       updateConversationActionState(sessionId);
       return;

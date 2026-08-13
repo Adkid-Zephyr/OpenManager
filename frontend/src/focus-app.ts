@@ -37,10 +37,14 @@ function renderSync() {
   const sync = state.sync;
   const dot = $('syncDot');
   dot.className = `sync-dot ${sync?.connected ? 'online' : ''}`;
-  $('syncLabel').textContent = sync?.connected ? `OpenClaw ${sync.version}` : 'OpenClaw 未连接';
-  $('syncMeta').textContent = sync?.connected
-    ? `${sync.memory?.available ? '记忆已连接' : '记忆不可用'} · ${sync.sessions?.count || 0} 个原生会话`
-    : (sync?.error || '安装 OpenClaw 后刷新');
+  const installed = (sync?.adapters || []).filter((adapter) => adapter.installed);
+  const configuredId = state.pulse?.project?.harness?.id;
+  const selectedId = !configuredId || configuredId === 'auto' ? sync?.recommended : configuredId;
+  const selected = installed.find((adapter) => adapter.id === selectedId) || installed[0];
+  $('syncLabel').textContent = selected ? `${selected.label} 已就绪` : '没有可用执行器';
+  $('syncMeta').textContent = installed.length
+    ? installed.map((adapter) => `${adapter.label} ${String(adapter.version || '').split('\n')[0]}`).join(' · ')
+    : '安装 Hermes、OpenClaw 或 Codex CLI 后刷新';
 }
 
 function renderTasks(tasks) {
@@ -75,7 +79,7 @@ function renderMemory(memory) {
         <button class="btn primary small" onclick="reviewMemory('${candidate.id}', 'approve')">确认记住</button>
       </div>
     </article>
-  `).join('') : `<div class="memory-calm"><strong>记忆已清爽</strong><span>OpenClaw 暂时没有新的长期记忆候选。只有你确认的内容才会进入项目记忆。</span></div>`;
+  `).join('') : `<div class="memory-calm"><strong>记忆已清爽</strong><span>执行器暂时没有新的长期记忆候选。只有你确认的内容才会进入项目记忆。</span></div>`;
 }
 
 function renderPulse() {
@@ -85,7 +89,7 @@ function renderPulse() {
   if (!pulse) return;
 
   $('projectTitle').textContent = pulse.project.name;
-  $('projectDescription').textContent = pulse.project.description || '一个持续推进的 OpenClaw 项目';
+  $('projectDescription').textContent = pulse.project.description || '一个可以跨执行器持续推进的项目';
   $('outcomeInput').value = pulse.project.focus?.outcome || '';
   $('nextActionInput').value = pulse.project.focus?.nextAction || '';
   $('blockerInput').value = pulse.project.focus?.blocker || '';
@@ -93,6 +97,7 @@ function renderPulse() {
   renderTasks(pulse.tasks || []);
   renderSessions(pulse.sessions || [], pulse.project.currentSession);
   renderMemory(pulse.memory || { candidates: [], pendingCount: 0 });
+  if (state.sync) renderSync();
 }
 
 async function loadProjects(selectCurrent = true) {
@@ -120,9 +125,9 @@ async function selectProject(name) {
   await loadPulse();
 }
 
-async function syncOpenClaw() {
-  $('syncLabel').textContent = '正在同步 OpenClaw…';
-  state.sync = await api.openclaw.sync();
+async function syncHarnesses() {
+  $('syncLabel').textContent = '正在检查执行器…';
+  state.sync = await api.harnesses.sync();
   renderSync();
 }
 
@@ -191,14 +196,14 @@ async function startProject() {
     ? `继续推进项目。阶段结果：${focus.outcome || '未填写'}。当前最重要的下一步是：${next}。${focus.blocker ? `当前阻碍：${focus.blocker}。` : ''}`
     : '读取当前项目焦点和记忆，告诉我现在最应该推进的一件事，然后直接开始。';
   $('runPanel').hidden = false;
-  $('runStatus').textContent = 'OpenClaw 正在接手当前焦点…';
+  $('runStatus').textContent = '执行器正在接手当前焦点…';
   $('runResult').textContent = '';
   await api.sessions.appendEntry(state.currentProject, sessionId, {
     type: 'user',
     text: message,
     time: new Date().toISOString()
   });
-  const started = await api.openclaw.chatStart({ project: state.currentProject, session: sessionId, message });
+  const started = await api.harnesses.chatStart({ project: state.currentProject, session: sessionId, message });
   if (!started.runId) throw new Error(started.error || '未拿到运行 ID');
   state.runId = started.runId;
   pollRun();
@@ -206,8 +211,8 @@ async function startProject() {
 
 async function pollRun() {
   if (!state.runId) return;
-  const snapshot = await api.openclaw.chatStatus(state.runId, 0);
-  $('runStatus').textContent = snapshot.done ? '本轮推进完成' : `OpenClaw：${snapshot.status || 'working'}`;
+  const snapshot = await api.harnesses.chatStatus(state.runId, 0);
+  $('runStatus').textContent = snapshot.done ? '本轮推进完成' : `执行器：${snapshot.status || 'working'}`;
   if (snapshot.done) {
     const result = snapshot.result || {};
     $('runResult').textContent = result.response || result.error || '已完成';
@@ -237,7 +242,16 @@ async function createProject() {
   const name = $('newProjectName').value.trim();
   const description = $('newProjectDesc').value.trim();
   if (!name) return;
-  const result = await api.projects.create({ name, description });
+  const result = await api.projects.create({
+    name,
+    description,
+    harness: {
+      id: $('newProjectHarness').value || 'auto',
+      provider: $('newProjectProvider').value.trim() || null,
+      model: $('newProjectModel').value.trim() || null,
+      transport: 'local'
+    }
+  });
   if (result.error) throw new Error(result.error);
   hideCreateProjectModal();
   state.currentProject = name;
@@ -260,6 +274,10 @@ async function openConversation(sessionId) {
 function showProjectManager() {
   $('manageProjectName').value = state.pulse?.project?.name || '';
   $('manageProjectDesc').value = state.pulse?.project?.description || '';
+  const harness = state.pulse?.project?.harness || { id: 'auto' };
+  $('manageProjectHarness').value = harness.id || 'auto';
+  $('manageProjectProvider').value = harness.provider || '';
+  $('manageProjectModel').value = harness.model || '';
   $('projectManagerModal').classList.add('active');
 }
 function hideProjectManager() { $('projectManagerModal').classList.remove('active'); }
@@ -273,7 +291,15 @@ async function saveProjectBasics() {
     if (renamed.error) throw new Error(renamed.error);
     state.currentProject = newName;
   }
-  const updated = await api.projects.updateDescription(state.currentProject, description);
+  const updated = await api.projects.updateSettings(state.currentProject, {
+    description,
+    harness: {
+      id: $('manageProjectHarness').value || 'auto',
+      provider: $('manageProjectProvider').value.trim() || null,
+      model: $('manageProjectModel').value.trim() || null,
+      transport: 'local'
+    }
+  });
   if (updated.error) throw new Error(updated.error);
   hideProjectManager();
   await loadProjects(false);
@@ -292,14 +318,14 @@ async function deleteCurrentProject() {
 }
 
 async function init() {
-  await Promise.all([loadProjects(), syncOpenClaw()]);
+  await Promise.all([loadProjects(), syncHarnesses()]);
   $('quickTaskInput').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') addTask();
   });
 }
 
 Object.assign(window, {
-  selectProject, syncOpenClaw, saveFocus, addTask, toggleTask, deleteTask,
+  selectProject, syncHarnesses, saveFocus, addTask, toggleTask, deleteTask,
   reviewMemory, startProject, showCreateProjectModal, hideCreateProjectModal,
   createProject, createSession, openConversation, showMemoryEditor, hideMemoryEditor,
   saveSharedMemory, showProjectManager, hideProjectManager, saveProjectBasics, deleteCurrentProject

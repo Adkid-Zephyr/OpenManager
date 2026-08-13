@@ -2,21 +2,14 @@
 
 import { readFile, writeFile, mkdir, readdir, rm } from 'fs/promises';
 import { join } from 'path';
-import { homedir } from 'os';
 import { existsSync } from 'fs';
 import {
-  DEFAULT_MODEL,
   buildDefaultProjectDescription,
   buildSharedMemoryTemplate
 } from './backend/lib/project-template.js';
 import { validateProjectName } from './backend/context.js';
+import { WORKSPACE_DIR } from './backend/context.js';
 
-const HOME_DIR = process.env.HOME || homedir();
-const OPENCLAW_HOME = process.env.OPENCLAW_HOME || join(HOME_DIR, '.openclaw');
-const WORKSPACE_DIR =
-  process.env.OPENMANAGER_WORKSPACE_DIR ||
-  process.env.OPENCLAW_WORKSPACE_DIR ||
-  join(OPENCLAW_HOME, 'workspace');
 const PROJECTS_DIR = join(WORKSPACE_DIR, 'projects');
 const INDEX_FILE = join(PROJECTS_DIR, '.projects-index.json');
 
@@ -77,12 +70,19 @@ async function createProject(name, description = '') {
   
   // 创建项目配置
   const config = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name,
     description: description || buildDefaultProjectDescription(name),
     createdAt: new Date().toISOString(),
     currentSession: null,
-    model: DEFAULT_MODEL,
+    model: null,
+    harness: {
+      id: 'auto',
+      provider: null,
+      model: null,
+      reasoning: null,
+      transport: 'local'
+    },
     tags: [],
     focus: {
       outcome: description || '',

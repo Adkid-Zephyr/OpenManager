@@ -57,23 +57,25 @@ const page = await context.newPage();
 const projectName = '产品连续性';
 let runPolls = 0;
 
-await page.route(/\/api\/openclaw\/sync$/, (route) => route.fulfill({
+await page.route(/\/api\/harnesses\/sync$/, (route) => route.fulfill({
   status: 200,
   contentType: 'application/json',
   body: JSON.stringify({
     connected: true,
-    version: '2026.7.1-2',
-    memory: { available: true },
-    sessions: { available: true, count: 4 },
+    recommended: 'hermes',
+    adapters: [
+      { id: 'hermes', label: 'Hermes Agent', installed: true, version: 'v0.20.0' },
+      { id: 'openclaw', label: 'OpenClaw', installed: true, version: '2026.7.1-2' }
+    ],
     checkedAt: new Date().toISOString()
   })
 }));
-await page.route(/\/api\/openclaw\/chat\/start$/, (route) => route.fulfill({
+await page.route(/\/api\/harnesses\/chat\/start$/, (route) => route.fulfill({
   status: 200,
   contentType: 'application/json',
   body: JSON.stringify({ runId: 'regression-run' })
 }));
-await page.route(/\/api\/openclaw\/chat\/runs\/regression-run(?:\?.*)?$/, (route) => {
+await page.route(/\/api\/harnesses\/chat\/runs\/regression-run(?:\?.*)?$/, (route) => {
   runPolls += 1;
   return route.fulfill({
     status: 200,
@@ -87,7 +89,7 @@ await page.route(/\/api\/openclaw\/chat\/runs\/regression-run(?:\?.*)?$/, (route
 try {
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: /每次回来/ }).waitFor();
-  await page.getByText('OpenClaw 2026.7.1-2').waitFor();
+  await page.getByText('Hermes Agent 已就绪').waitFor();
 
   await page.getByRole('button', { name: '＋ 新建项目' }).click();
   await page.locator('#newProjectName').fill(projectName);
@@ -97,7 +99,7 @@ try {
   assert.equal(await page.locator('#emptyState').isVisible(), false);
   assert.equal(await page.locator('#runPanel').isVisible(), false);
 
-  await page.locator('#outcomeInput').fill('交付一个可信赖的 OpenClaw 项目连续性工作台');
+  await page.locator('#outcomeInput').fill('交付一个可信赖的跨 Agent 项目连续性工作台');
   await page.locator('#nextActionInput').fill('完成可审核记忆闭环');
   await page.locator('#blockerInput').fill('旧测试仍绑定后台管理界面');
   await Promise.all([
@@ -138,8 +140,19 @@ try {
 
   await page.getByRole('button', { name: '管理项目' }).click();
   await page.locator('#manageProjectDesc').fill('只做项目焦点、任务、会话与可控记忆。');
+  await page.locator('#manageProjectHarness').selectOption('hermes');
+  await page.locator('#manageProjectProvider').fill('deepseek');
+  await page.locator('#manageProjectModel').fill('deepseek-v4-pro');
   await page.locator('#projectManagerModal .btn.primary').click();
   await page.getByText('只做项目焦点、任务、会话与可控记忆。').waitFor();
+  const harnessPulse = await apiJson(`/api/projects/${encodeURIComponent(projectName)}/pulse`);
+  assert.deepEqual(harnessPulse.project.harness, {
+    id: 'hermes',
+    provider: 'deepseek',
+    model: 'deepseek-v4-pro',
+    reasoning: null,
+    transport: 'local'
+  });
 
   await page.getByRole('button', { name: '开始推进 →' }).click();
   await page.getByText('已根据唯一下一步开始推进。').waitFor({ timeout: 10000 });

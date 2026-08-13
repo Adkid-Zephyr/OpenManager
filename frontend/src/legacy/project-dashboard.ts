@@ -284,9 +284,12 @@ export function createProjectDashboardController({
       : workspaceMode === 'custom'
         ? (project.config?.workspacePath || '自定义目录')
         : '主工作区';
-    document.getElementById('infoModel').textContent = project.config?.runtime === 'local'
-      ? '本地 Codex'
-      : (project.config?.model || runtimeDefaults.defaultModel || '未指定（跟随 OpenClaw 当前默认）');
+    const harness = project.config?.harness;
+    document.getElementById('infoModel').textContent = harness
+      ? `${harness.id || 'auto'} · ${harness.model || '默认模型'}`
+      : project.config?.runtime === 'local'
+        ? 'Codex CLI · 默认模型'
+        : (project.config?.model || runtimeDefaults.defaultModel || 'OpenClaw · 默认模型');
   }
 
   async function loadProjectDetails() {

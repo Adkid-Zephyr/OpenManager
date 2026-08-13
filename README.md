@@ -11,14 +11,14 @@
   <img alt="license" src="https://img.shields.io/github/license/Adkid-Zephyr/OpenManager?style=flat-square">
   <img alt="node" src="https://img.shields.io/badge/node-20%2B-1F7A5A?style=flat-square">
   <img alt="local first" src="https://img.shields.io/badge/local--first-yes-1B2F78?style=flat-square">
-  <img alt="openclaw" src="https://img.shields.io/badge/OpenClaw-2026.7.1--2-2347D3?style=flat-square">
+  <img alt="agent harnesses" src="https://img.shields.io/badge/harness-Hermes%20%7C%20OpenClaw%20%7C%20Codex-2347D3?style=flat-square">
 </p>
 
 <p align="center">
-  The project continuity and controlled-memory workspace for OpenClaw.
+  Project continuity and controlled memory that survive a change of agent harness.
 </p>
 
-OpenManager solves one expensive problem: returning to an OpenClaw project and not knowing what matters now.
+OpenManager solves one expensive problem: returning to an AI-agent project and not knowing what matters now.
 
 It keeps four things together:
 
@@ -27,7 +27,7 @@ It keeps four things together:
 - recent work sessions and project tasks
 - durable memory that is written only after you approve it
 
-OpenClaw remains the runtime. OpenManager is the thin continuity layer above it.
+Hermes, OpenClaw, and Codex can all be runtimes. OpenManager is the stable continuity layer above them.
 
 <p align="center">
   <img src="./docs/screenshots/overview.png" alt="OpenManager project pulse and memory inbox" width="100%">
@@ -45,7 +45,7 @@ Normal chat history is not a project system. After a few days, users typically f
 OpenManager turns those into one short loop:
 
 1. Open a project and read its pulse.
-2. Review what OpenClaw wants to remember.
+2. Review what the agent wants to remember.
 3. Click **Start progressing** to continue with the right context.
 
 ## Product Boundary
@@ -59,14 +59,14 @@ OpenManager deliberately owns:
 - local layered session memory
 - an approval inbox before facts become durable project memory
 
-OpenManager deliberately does **not** duplicate OpenClaw's Skills, Cron, model, agent, plugin, or runtime administration in its main UI. Existing power-user controls remain available through the compatibility page at `/classic.html` while users migrate.
+OpenManager deliberately does **not** duplicate a harness's tools, credentials, plugins, or runtime administration. The main UI only chooses a registered adapter; OpenClaw power-user controls remain available through `/classic.html` during migration.
 
 ## Start In One Minute
 
 Requirements:
 
 - Node.js 20+
-- OpenClaw installed and working in the same shell
+- at least one supported CLI: [Hermes Agent](https://github.com/NousResearch/hermes-agent), [OpenClaw](https://docs.openclaw.ai/install), or Codex
 
 ```bash
 git clone https://github.com/Adkid-Zephyr/OpenManager.git
@@ -77,7 +77,7 @@ npm start
 
 Open [http://127.0.0.1:3456/](http://127.0.0.1:3456/).
 
-OpenManager checks the local OpenClaw CLI at startup and reports whether memory and native sessions are reachable. The current integration baseline is OpenClaw `2026.7.1-2`.
+OpenManager probes registered local adapters, recommends an installed runtime, and lets each project override it. Verified integration baselines are Hermes Agent `0.20.0` and OpenClaw `2026.7.1-2`.
 
 ## How Memory Works
 
@@ -87,7 +87,7 @@ flowchart LR
   B --> C["Memory inbox"]
   C -->|"Approve"| D["Durable shared memory"]
   C -->|"Reject"| E["Discarded candidate"]
-  D --> F["Next OpenClaw run"]
+  D --> F["Next agent run"]
   G["Project pulse"] --> F
 ```
 
@@ -95,7 +95,7 @@ OpenManager keeps raw conversation events, a small hot state, structured facts, 
 
 ## Project Data
 
-Runtime data lives outside the repository in your OpenClaw workspace:
+Runtime data lives outside the repository in OpenManager's local workspace:
 
 ```text
 projects/<project>/
@@ -119,11 +119,12 @@ Old `session-*.md` data is migrated lazily. The Classic UI remains available for
 - `PORT` — defaults to `3456`
 - `HOST` — defaults to `127.0.0.1`
 - `OPENMANAGER_WORKSPACE_DIR` — explicit runtime data directory
+- `OPENMANAGER_HOME` — defaults to `~/.openmanager`
 - `OPENCLAW_WORKSPACE_DIR` — legacy-compatible workspace override
 - `OPENCLAW_HOME` — OpenClaw home directory
 - `OPENMANAGER_ALLOWED_ORIGINS` — comma-separated additional browser origins
 
-Without an override, OpenManager follows the configured OpenClaw workspace, then falls back to `~/.openclaw/workspace`.
+Without an override, new installs use `~/.openmanager/workspace`. If an existing managed project directory is found in the old OpenClaw workspace, OpenManager reuses it so upgrades do not hide data.
 
 ## Privacy And Safety
 
@@ -133,6 +134,7 @@ Without an override, OpenManager follows the configured OpenClaw workspace, then
 - Project names cannot contain path or URL separators.
 - Destructive project operations are confined to the managed projects directory.
 - Memory candidates are verified server-side before approval.
+- Project settings accept only registered harness IDs and reject likely API keys in model/provider fields.
 
 Do not expose the app with `HOST=0.0.0.0` unless you understand and accept the network risk. OpenManager is a single-user local tool and does not include multi-user authentication.
 
@@ -149,6 +151,7 @@ The browser regression covers the complete core loop: project creation, pulse, t
 ## Documentation
 
 - [Usage guide](./USER_GUIDE.md)
+- [Harness adapters and DeepSeek setup](./docs/harness-adapters.md)
 - [Core product boundary](./docs/core-features.md)
 - [Project map](./docs/project-map.md)
 - [Regression checklist](./docs/regression-checklist.md)

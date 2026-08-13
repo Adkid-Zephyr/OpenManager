@@ -8,6 +8,7 @@ import {
   memoryCandidateId,
   normalizeFocus
 } from '../backend/lib/project-pulse.js';
+import { normalizeHarnessConfig, validateHarnessConfig } from '../backend/lib/harness-registry.js';
 
 const logs = parseOpenClawLogLines('{"time":"2026-01-01","0":"ready","_meta":{"logLevelName":"DEBUG"}}\nplain line\n');
 assert.equal(logs.length, 2);
@@ -45,5 +46,17 @@ assert.equal(appendApprovedMemory(approved, { ...rawCandidate, id: candidateId }
 assert.equal(validateProjectName('产品连续性'), '产品连续性');
 assert.throws(() => validateProjectName('../outside'), /项目名称无效/);
 assert.throws(() => validateProjectName('broken?query'), /项目名称无效/);
+
+assert.deepEqual(normalizeHarnessConfig({ runtime: 'local', model: 'gpt-5' }), {
+  id: 'codex',
+  provider: null,
+  model: 'gpt-5',
+  reasoning: null,
+  transport: 'local'
+});
+assert.equal(validateHarnessConfig({ id: 'hermes', provider: 'deepseek', model: 'deepseek-v4-pro' }).id, 'hermes');
+assert.equal(validateHarnessConfig({ id: 'openclaw', model: 'deepseek/deepseek-v4-pro' }).transport, 'local');
+assert.throws(() => validateHarnessConfig({ id: 'shell' }), /不支持的执行器/);
+assert.throws(() => validateHarnessConfig({ id: 'hermes', model: 'sk-not-a-model' }), /不能包含 API key/);
 
 console.log('Unit checks passed.');

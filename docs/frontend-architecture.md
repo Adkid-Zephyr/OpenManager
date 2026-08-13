@@ -12,8 +12,8 @@ It owns only:
 - project pulse editing
 - lightweight tasks and recent sessions
 - controlled-memory inbox and shared-memory editor
-- one-click OpenClaw resume
-- OpenClaw connectivity status
+- one-click harness resume
+- registered harness readiness status
 
 The module uses the shared API client and direct DOM rendering. This is intentional: the core state is small, local, and easy to inspect without adding a frontend framework.
 
@@ -47,4 +47,4 @@ Vite builds three HTML inputs:
 
 ## Design Rule
 
-New default-UI features must directly improve project re-entry, project isolation, memory trust, or next-action clarity. OpenClaw administration belongs in OpenClaw; legacy controls stay in Classic until they can be retired safely.
+New default-UI features must directly improve project re-entry, project isolation, memory trust, or next-action clarity. Runtime administration belongs in the selected harness; legacy OpenClaw controls stay in Classic until they can be retired safely.

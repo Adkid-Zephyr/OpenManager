@@ -13,7 +13,7 @@ const baseUrl = `http://${host}:${port}`;
 const outputPath = join(rootDir, 'docs', 'screenshots', 'overview.png');
 const mobileOutputPath = join(tmpdir(), 'openmanager-mobile-qa.png');
 const workspaceDir = join(tmpdir(), 'openmanager-overview-shot');
-const projectName = 'OpenManager 0.2';
+const projectName = 'OpenManager 0.3';
 
 await rm(workspaceDir, { recursive: true, force: true });
 await mkdir(workspaceDir, { recursive: true });
@@ -52,13 +52,13 @@ async function waitForServer() {
 }
 
 async function seed() {
-  await post('/api/projects', { name: projectName, description: '让每个 OpenClaw 用户回来就知道从哪里继续。' });
+  await post('/api/projects', { name: projectName, description: '让 Agent 用户更换执行器后仍能从正确位置继续。', harness: { id: 'hermes', provider: 'deepseek', model: 'deepseek-v4-pro', transport: 'local' } });
   await post(`/api/projects/${encodeURIComponent(projectName)}/focus`, {
     outcome: '交付可信赖的项目连续性与可控记忆闭环',
-    nextAction: '邀请首批 OpenClaw 用户完成真实项目试用',
+    nextAction: '邀请首批 Hermes 与 OpenClaw 用户完成真实项目试用',
     blocker: '还缺少不同规模项目的使用反馈'
   });
-  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '完成 0.2.0 发布说明' });
+  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '完成 0.3.0 发布说明' });
   await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '验证旧项目自动兼容' });
   await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '收集首批用户的记忆审核反馈' });
   const first = await post(`/api/projects/${encodeURIComponent(projectName)}/sessions`, { sessionName: '产品方向收敛' });
@@ -69,8 +69,8 @@ async function seed() {
   await post(`/api/projects/${encodeURIComponent(projectName)}/sessions/${second.sessionId}/entries`, {
     entry: { type: 'user', text: '下一步验证完整核心闭环并更新 README 截图。', time: new Date().toISOString() }
   });
-  await post('/api/projects', { name: 'OpenClaw 社区调研', description: '跟踪真实用户的长期项目痛点。' });
-  await post('/api/projects/OpenClaw%20%E7%A4%BE%E5%8C%BA%E8%B0%83%E7%A0%94/tasks', { description: '整理访谈问题' });
+  await post('/api/projects', { name: 'Agent 社区调研', description: '跟踪真实用户的长期项目痛点。' });
+  await post('/api/projects/Agent%20%E7%A4%BE%E5%8C%BA%E8%B0%83%E7%A0%94/tasks', { description: '整理访谈问题' });
   await post(`/api/projects/${encodeURIComponent(projectName)}/switch`);
 }
 
@@ -81,10 +81,13 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1160 }, deviceScaleFactor: 1.5 });
   const page = await context.newPage();
-  await page.route(/\/api\/openclaw\/sync$/, (route) => route.fulfill({
+  await page.route(/\/api\/harnesses\/sync$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ connected: true, version: '2026.7.1-2', memory: { available: true }, sessions: { count: 12 } })
+    body: JSON.stringify({ connected: true, recommended: 'hermes', adapters: [
+      { id: 'hermes', label: 'Hermes Agent', installed: true, version: 'v0.20.0' },
+      { id: 'openclaw', label: 'OpenClaw', installed: true, version: '2026.7.1-2' }
+    ] })
   }));
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.screenshot({ path: outputPath, fullPage: true });

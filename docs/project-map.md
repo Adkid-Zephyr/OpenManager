@@ -28,10 +28,11 @@ The focused app deliberately stays DOM-driven and small. Classic retains the mod
 
 ```text
 backend/
-├── context.js                  # workspace and OpenClaw config resolution
+├── context.js                  # neutral workspace + legacy OpenClaw migration
 ├── server.js                   # HTTP/static entry
 ├── lib/
 │   ├── memory-store.js         # raw/hot/facts/summary storage
+│   ├── harness-registry.js     # allowlisted runtime adapters and probes
 │   ├── project-pulse.js        # focus and controlled-memory rules
 │   └── project-template.js
 └── routes/
@@ -55,7 +56,7 @@ flowchart LR
   A --> F["openclaw.js"]
   C --> F
   E -->|"approved shared.md"| F
-  F --> G["OpenClaw CLI / Gateway"]
+  F --> G["Hermes / OpenClaw / Codex"]
 ```
 
 ## Build And Verification

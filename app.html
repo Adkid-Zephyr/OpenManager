@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="OpenManager — OpenClaw 的项目焦点与可控记忆工作台">
-  <title>OpenManager · Focus for OpenClaw</title>
+  <meta name="description" content="OpenManager — 跨 AI 执行器的项目焦点与可控记忆工作台">
+  <title>OpenManager · Continuity for AI agents</title>
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-symbol">OM</div>
-        <div><strong>OpenManager</strong><span>Focus for OpenClaw</span></div>
+        <div><strong>OpenManager</strong><span>Continuity for AI agents</span></div>
       </div>
 
       <div class="sidebar-heading"><span>项目</span><span id="projectCount">0</span></div>
@@ -21,7 +21,7 @@
       <div class="openclaw-card">
         <div class="sync-title"><span id="syncDot" class="sync-dot"></span><strong id="syncLabel">正在连接…</strong></div>
         <p id="syncMeta">检查记忆和会话能力</p>
-        <button onclick="syncOpenClaw()">重新同步</button>
+        <button onclick="syncHarnesses()">重新检查</button>
       </div>
     </aside>
 
@@ -29,7 +29,7 @@
       <section id="emptyState" class="welcome-state">
         <span class="eyebrow">PROJECT CONTINUITY</span>
         <h1>每次回来，<br>都知道从哪里继续。</h1>
-        <p>OpenManager 把 OpenClaw 的会话和记忆收敛成一个清楚的项目焦点。</p>
+        <p>OpenManager 把不同 Agent 的执行收敛成清楚的项目焦点、连续会话和可控记忆。</p>
         <button class="btn primary" onclick="showCreateProjectModal()">创建第一个项目</button>
       </section>
 
@@ -57,7 +57,7 @@
             <label class="focus-field next"><span>下一步行动</span><textarea id="nextActionInput" rows="3" placeholder="只能写一个最重要的下一步"></textarea></label>
             <label class="focus-field blocker"><span>当前阻碍</span><textarea id="blockerInput" rows="3" placeholder="没有阻碍就留空"></textarea></label>
           </div>
-          <div class="focus-footer"><span>这三项会在每次继续工作时注入 OpenClaw。</span><button class="btn dark" onclick="saveFocus()">保存焦点</button></div>
+          <div class="focus-footer"><span>这三项会在每次继续工作时注入当前执行器。</span><button class="btn dark" onclick="saveFocus()">保存焦点</button></div>
         </section>
 
         <div class="content-grid">
@@ -76,7 +76,7 @@
         <section class="memory-card">
           <div class="memory-intro">
             <span class="eyebrow">MEMORY INBOX</span>
-            <h2>OpenClaw 想记住什么，由你决定。</h2>
+            <h2>Agent 想记住什么，由你决定。</h2>
             <p>对话中提取的决策、约束和偏好会先进入收件箱；确认后才写入项目长期记忆。</p>
             <div><span id="memoryBadge" class="memory-badge">已整理</span><button class="text-button" onclick="showMemoryEditor()">编辑完整记忆</button></div>
           </div>
@@ -85,7 +85,7 @@
 
         <section id="runPanel" class="run-panel" hidden>
           <div class="run-orbit"></div>
-          <div><strong id="runStatus">OpenClaw 正在工作</strong><pre id="runResult"></pre></div>
+          <div><strong id="runStatus">执行器正在工作</strong><pre id="runResult"></pre></div>
         </section>
       </div>
     </main>
@@ -96,7 +96,10 @@
       <span class="eyebrow">NEW PROJECT</span><h2>建立一个长期工作边界</h2>
       <label>项目名称<input id="newProjectName" placeholder="例如：OpenManager 产品重构"></label>
       <label>本阶段目标<textarea id="newProjectDesc" rows="3" placeholder="你真正想交付的结果"></textarea></label>
-      <p>不需要先配置模型、Agent 或技能。OpenManager 默认跟随你的 OpenClaw。</p>
+      <label>执行器<select id="newProjectHarness"><option value="auto">自动选择（推荐）</option><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option><option value="codex">Codex CLI</option></select></label>
+      <label>Provider（可选）<input id="newProjectProvider" placeholder="例如 deepseek"></label>
+      <label>模型（可选）<input id="newProjectModel" placeholder="例如 deepseek-v4-pro"></label>
+      <p>API key 留在执行器自己的本地配置中，OpenManager 不读取也不保存它。</p>
       <div class="modal-actions"><button class="btn subtle" onclick="hideCreateProjectModal()">取消</button><button class="btn primary" onclick="createProject()">创建项目</button></div>
     </div>
   </div>
@@ -115,7 +118,10 @@
       <span class="eyebrow">PROJECT BASICS</span><h2>管理项目边界</h2>
       <label>项目名称<input id="manageProjectName"></label>
       <label>项目说明<textarea id="manageProjectDesc" rows="4"></textarea></label>
-      <p>模型、Agent、Skills 和定时任务继续由 OpenClaw 管理；这里仅保留项目本身。</p>
+      <label>执行器<select id="manageProjectHarness"><option value="auto">自动选择（推荐）</option><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option><option value="codex">Codex CLI</option></select></label>
+      <label>Provider（可选）<input id="manageProjectProvider" placeholder="例如 deepseek"></label>
+      <label>模型（可选）<input id="manageProjectModel" placeholder="例如 deepseek-v4-pro"></label>
+      <p>项目、会话和记忆属于 OpenManager；模型凭据与工具权限仍由所选执行器管理。</p>
       <div class="modal-actions split-actions"><button class="btn danger" onclick="deleteCurrentProject()">删除项目</button><span></span><button class="btn subtle" onclick="hideProjectManager()">取消</button><button class="btn primary" onclick="saveProjectBasics()">保存</button></div>
     </div>
   </div>

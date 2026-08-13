@@ -152,10 +152,12 @@ export function createProjectManagementController({
           <h3>权限与运行</h3>
           <div class="field-grid" style="margin-bottom: 16px;">
             <div class="form-group">
-              <label>对话运行方式</label>
-              <select id="projectRuntime">
-                <option value="gateway" ${config.runtime !== 'local' ? 'selected' : ''}>Gateway Agent</option>
-                <option value="local" ${config.runtime === 'local' ? 'selected' : ''}>本地 Codex</option>
+              <label>执行器</label>
+              <select id="projectHarness">
+                <option value="auto" ${config.harness?.id === 'auto' ? 'selected' : ''}>自动选择</option>
+                <option value="hermes" ${config.harness?.id === 'hermes' ? 'selected' : ''}>Hermes Agent</option>
+                <option value="openclaw" ${(config.harness?.id === 'openclaw' || (!config.harness && config.runtime !== 'local')) ? 'selected' : ''}>OpenClaw</option>
+                <option value="codex" ${(config.harness?.id === 'codex' || (!config.harness && config.runtime === 'local')) ? 'selected' : ''}>Codex CLI</option>
               </select>
             </div>
             <div class="form-group">
@@ -169,7 +171,7 @@ export function createProjectManagementController({
           </div>
           <div class="muted-note" id="projectWorkspaceModeNote"></div>
           <div class="helper-card" style="margin-top: 12px; margin-bottom: 0;">
-            <code>Gateway Agent</code> 会继续走 OpenClaw agent；<code>本地 Codex</code> 会在你选定的目录里直接调用本地 Codex 执行器，更适合改代码、写文件、安装依赖和做项目级操作。本地 Codex 模式会忽略上面的 OpenClaw 模型字段。
+            项目连续性和记忆由 OpenManager 保存；执行器可在 OpenClaw、Hermes 与 Codex 之间切换。API key 继续留在各执行器自己的本地配置中。
           </div>
         </div>
         <div class="form-group">
@@ -221,7 +223,13 @@ export function createProjectManagementController({
       workspacePath: resolveProjectWorkspaceSelection(),
       model: document.getElementById('projectModel').value.trim() || runtimeDefaults.defaultModel || '',
       description: document.getElementById('projectSettingsDesc').value.trim(),
-      runtime: document.getElementById('projectRuntime').value || 'gateway',
+      runtime: document.getElementById('projectHarness').value === 'codex' ? 'local' : 'gateway',
+      harness: {
+        id: document.getElementById('projectHarness').value || 'auto',
+        model: document.getElementById('projectModel').value.trim() || null,
+        provider: null,
+        transport: 'local'
+      },
       workspaceMode: document.getElementById('projectWorkspaceMode').value || 'main'
     };
 

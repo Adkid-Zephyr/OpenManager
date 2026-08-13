@@ -13,6 +13,7 @@ import {
   writeIndex
 } from '../context.js';
 import { countSessions } from '../lib/memory-store.js';
+import { normalizeHarnessConfig, validateHarnessConfig } from '../lib/harness-registry.js';
 import {
   DEFAULT_MODEL,
   buildDefaultProjectDescription,
@@ -123,6 +124,13 @@ async function createAndBindProjectAgent(project, config, options = {}) {
     workspacePath,
     model,
     runtime: config.runtime || 'gateway',
+    harness: {
+      id: 'openclaw',
+      provider: null,
+      model,
+      reasoning: null,
+      transport: 'gateway'
+    },
     workspaceMode: workspacePath === project.path ? 'project' : 'custom'
   };
 
@@ -177,16 +185,22 @@ export const projectRoutes = {
     await mkdir(tasksDir, { recursive: true });
 
     const config = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       name,
       description: description || buildDefaultProjectDescription(name),
       createdAt: new Date().toISOString(),
       currentSession: null,
-      model: resolveOpenClawModel(model || DEFAULT_MODEL) || null,
+      model: null,
       tags: [],
       agentId: null,
       workspacePath: workspacePath || null,
       runtime: 'gateway',
+      harness: validateHarnessConfig(body.harness || {
+        id: 'auto',
+        provider: null,
+        model: model || null,
+        transport: 'local'
+      }),
       workspaceMode: workspacePath ? 'custom' : 'main',
       focus: {
         outcome: description || '',
@@ -220,7 +234,7 @@ export const projectRoutes = {
       const bound = await createAndBindProjectAgent(
         { name, path: projectDir },
         config,
-        { agentName, workspacePath: workspacePath || projectDir, model: model || config.model }
+        { agentName, workspacePath: workspacePath || projectDir, model: model || DEFAULT_MODEL }
       );
       return { success: true, project: bound.config, autoBoundAgent: bound.agentId };
     }
@@ -304,17 +318,27 @@ export const projectRoutes = {
 
     const config = JSON.parse(await readFile(configPath, 'utf-8'));
     const pick = (key, fallback) => Object.prototype.hasOwnProperty.call(body, key) ? body[key] : fallback;
-    const selectedModel = resolveOpenClawModel(pick('model', config.model ?? DEFAULT_MODEL) || DEFAULT_MODEL) || null;
+    const requestedHarness = Object.prototype.hasOwnProperty.call(body, 'harness')
+      ? validateHarnessConfig(body.harness)
+      : normalizeHarnessConfig(config);
+    const selectedModel = requestedHarness.id === 'openclaw'
+      ? resolveOpenClawModel(requestedHarness.model || pick('model', config.model ?? DEFAULT_MODEL) || DEFAULT_MODEL) || null
+      : requestedHarness.model || null;
+    const harness = { ...requestedHarness, model: selectedModel };
     const nextConfig = {
       ...config,
       description: pick('description', config.description ?? '') ?? '',
       agentId: pick('agentId', config.agentId ?? null),
       workspacePath: pick('workspacePath', config.workspacePath ?? null),
       model: selectedModel,
-      runtime: pick('runtime', config.runtime ?? 'gateway') === 'local' ? 'local' : 'gateway',
+      harness,
+      runtime: Object.prototype.hasOwnProperty.call(body, 'runtime')
+        ? pick('runtime', config.runtime ?? 'gateway') === 'local' ? 'local' : 'gateway'
+        : harness.id === 'codex' ? 'local' : 'gateway',
       workspaceMode: ['main', 'project', 'custom'].includes(pick('workspaceMode', config.workspaceMode ?? 'main'))
         ? pick('workspaceMode', config.workspaceMode ?? 'main')
-        : 'main'
+        : 'main',
+      schemaVersion: 3
     };
 
     await writeFile(configPath, JSON.stringify(nextConfig, null, 2));

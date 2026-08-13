@@ -2,7 +2,7 @@
 
 一句话定位：
 
-> OpenManager 是 OpenClaw 的项目连续性与可控记忆工作台。
+> OpenManager 是面向多种 Agent 执行器的项目连续性与可控记忆层。
 
 ## 用户问题
 
@@ -20,7 +20,7 @@ OpenManager 优先解决四个真实问题：
 1. 打开项目。
 2. 10 秒内理解阶段结果、唯一下一步和阻碍。
 3. 审核新出现的长期记忆候选。
-4. 点击开始推进，让 OpenClaw 带着项目焦点和已确认记忆继续。
+4. 点击开始推进，让所选执行器带着项目焦点和已确认记忆继续。
 
 ## OpenManager 拥有的能力
 
@@ -35,7 +35,7 @@ OpenManager 优先解决四个真实问题：
 - `outcome`：本阶段要达成的结果
 - `nextAction`：唯一下一步
 - `blocker`：当前阻碍
-- 一键续接前保存，并优先注入 OpenClaw 上下文
+- 一键续接前保存，并优先注入当前执行器上下文
 
 ### 轻量推进
 
@@ -50,18 +50,18 @@ OpenManager 优先解决四个真实问题：
 - 只有用户确认的候选才写入 `shared.md`
 - 审核记录稳定、幂等，候选必须由服务端验证
 
-## OpenClaw 拥有的能力
+## 执行器拥有的能力
 
 主界面不重复下面这些能力：
 
-- Skills 和插件管理
+- Skills、工具和插件管理
 - Cron 和后台自动化
 - 模型注册与切换
 - Agent 生命周期管理
 - Gateway / runtime 管理
-- OpenClaw 原生会话维护
+- 执行器原生会话维护
 
-OpenManager 可以读取必要状态并调用 OpenClaw 执行，但不把自己做成第二套 OpenClaw 管理后台。
+OpenManager 可以读取必要状态并调用注册过的适配器，但不把自己做成第二套执行器管理后台。
 
 ## 兼容策略
 
@@ -69,6 +69,7 @@ OpenManager 可以读取必要状态并调用 OpenClaw 执行，但不把自己�
 - `/classic.html` 暂时保留旧版完整界面和高级入口。
 - 旧 `session-*.md` 会懒迁移到结构化会话存储。
 - 已有 `.project.json` 缺少 `focus` 时按空焦点读取，不要求一次性迁移。
+- 已有 `.project.json` 缺少 `harness` 时按旧 `runtime` 映射：Gateway → OpenClaw，本地 → Codex。
 
 ## 暂不进入核心的能力
 
@@ -85,4 +86,4 @@ OpenManager 可以读取必要状态并调用 OpenClaw 执行，但不把自己�
 - 提高长期记忆的可理解性和信任
 - 让唯一下一步更明确或更容易执行
 
-否则优先放到 OpenClaw、Classic、CLI 或独立扩展中。
+否则优先放到相应执行器、Classic、CLI 或独立扩展中。
