@@ -42,6 +42,19 @@ export function createClient(base = resolveBase()) {
           body: JSON.stringify(payload)
         }),
       get: (name: string) => json(`/api/projects/${name}`),
+      pulse: (name: string) => json(`/api/projects/${name}/pulse`),
+      saveFocus: (name: string, payload: unknown) =>
+        json(`/api/projects/${name}/focus`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
+      reviewMemory: (name: string, payload: unknown) =>
+        json(`/api/projects/${name}/memory/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
       switch: (name: string) =>
         json(`/api/projects/${name}/switch`, {
           method: 'POST'
@@ -188,6 +201,7 @@ export function createClient(base = resolveBase()) {
           body: JSON.stringify(payload)
         }),
       runtime: () => json('/api/openclaw/runtime'),
+      sync: () => json('/api/openclaw/sync'),
       agents: () => json('/api/openclaw/agents'),
       models: () => json('/api/openclaw/models'),
       logs: () => json('/api/openclaw/logs'),

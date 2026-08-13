@@ -333,6 +333,7 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
 
   const projectPath = join(WORKSPACE_DIR, 'projects', projectName);
   const sharedPath = join(projectPath, 'memory', 'shared.md');
+  const configPath = join(projectPath, '.project.json');
   const recentEntries = await getRecentSessionEntries(projectPath, sessionId, 10);
   const priorEntries = stripCurrentUserEcho(recentEntries, currentMessage);
   const hasConversationHistory = priorEntries.some((entry) => ['user', 'assistant'].includes(entry.type));
@@ -342,8 +343,9 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
   const styleRepairTurn = isStyleRepairTurn(currentMessage);
   const capabilityCheckTurn = isCapabilityCheckTurn(currentMessage);
   const directActionTurn = isDirectActionTurn(currentMessage);
+  const resumeTurn = /继续推进项目|读取当前项目焦点和记忆/.test(currentMessage);
 
-  if (simpleTurn || identityTurn || presenceTurn || styleRepairTurn || capabilityCheckTurn || directActionTurn) {
+  if (simpleTurn || identityTurn || presenceTurn || styleRepairTurn || capabilityCheckTurn || (directActionTurn && !resumeTurn)) {
     return '';
   }
 
@@ -351,6 +353,23 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
     `项目：${projectName}`,
     `会话：${sessionId}`
   ];
+
+  if (existsSync(configPath)) {
+    try {
+      const config = JSON.parse(await readFile(configPath, 'utf-8'));
+      const focus = config.focus || {};
+      const focusLines = [
+        focus.outcome ? `- 本阶段结果：${focus.outcome}` : '',
+        focus.nextAction ? `- 唯一下一步：${focus.nextAction}` : '',
+        focus.blocker ? `- 当前阻碍：${focus.blocker}` : ''
+      ].filter(Boolean);
+      if (focusLines.length) {
+        sections.push(`项目焦点（优先于一般记忆）：\n${focusLines.join('\n')}`);
+      }
+    } catch {
+      // Project config is optional context; continue with memory if it is malformed.
+    }
+  }
 
   const rawSharedMemory = existsSync(sharedPath) ? await readFile(sharedPath, 'utf-8') : '';
   const sharedMemory = squeezeText(
@@ -1265,6 +1284,54 @@ async function runChatTurn({ project, session, message, control = { cancelReques
 }
 
 export const openclawRoutes = {
+  'GET /api/openclaw/sync': async () => {
+    try {
+      const [versionResult, memoryResult, sessionsResult] = await Promise.all([
+        runCommand('openclaw', ['--version'], {
+          timeout: 8000,
+          env: { ...process.env, HOME: HOME_DIR }
+        }),
+        runCommand('openclaw', ['memory', 'status', '--json'], {
+          timeout: 15000,
+          env: { ...process.env, HOME: HOME_DIR }
+        }).catch((error) => ({ error })),
+        runCommand('openclaw', ['sessions', '--all-agents', '--limit', '25', '--json'], {
+          timeout: 15000,
+          env: { ...process.env, HOME: HOME_DIR }
+        }).catch((error) => ({ error }))
+      ]);
+      const parse = (result, fallback) => {
+        if (result?.error) return fallback;
+        try { return JSON.parse(result.stdout); } catch { return fallback; }
+      };
+      const memory = parse(memoryResult, null);
+      const sessions = parse(sessionsResult, null);
+      return {
+        connected: true,
+        version: versionResult.stdout.trim(),
+        checkedAt: new Date().toISOString(),
+        memory: {
+          available: Boolean(memory),
+          status: memory,
+          error: memoryResult?.error?.message || null
+        },
+        sessions: {
+          available: Boolean(sessions),
+          count: sessions?.count ?? sessions?.sessions?.length ?? 0,
+          hasMore: Boolean(sessions?.hasMore),
+          error: sessionsResult?.error?.message || null
+        }
+      };
+    } catch (error) {
+      return {
+        connected: false,
+        version: null,
+        checkedAt: new Date().toISOString(),
+        error: error.message
+      };
+    }
+  },
+
   'POST /api/openclaw/chat/start': async (body) => {
     const { project, session, message } = body;
     pruneChatRuns();

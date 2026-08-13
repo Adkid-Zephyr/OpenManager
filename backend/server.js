@@ -9,6 +9,7 @@ import { HOST, PORT, PROJECTS_DIR } from './context.js';
 import { fileRoutes } from './routes/files.js';
 import { openclawRoutes } from './routes/openclaw.js';
 import { projectRoutes } from './routes/projects.js';
+import { pulseRoutes } from './routes/pulse.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { systemRoutes } from './routes/system.js';
 import { taskRoutes } from './routes/tasks.js';
@@ -68,6 +69,12 @@ function resolveStaticFile(reqUrl) {
       'dist/manual.html',
       'manual.html'
     ];
+  } else if (pathname === '/classic.html') {
+    relativePaths = [
+      'dist/frontend/classic.html',
+      'frontend/classic.html',
+      'app.html'
+    ];
   } else {
     const relativePath = pathname.replace(/^\/+/, '');
     if (!relativePath || relativePath.includes('..')) {
@@ -108,6 +115,7 @@ function applyApiCors(req, res) {
 
 const routes = {
   ...projectRoutes,
+  ...pulseRoutes,
   ...sessionRoutes,
   ...taskRoutes,
   ...fileRoutes,

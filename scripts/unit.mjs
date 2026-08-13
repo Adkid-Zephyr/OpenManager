@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 
 import { filterAvailableModels, parseOpenClawLogLines, runCommand } from '../backend/lib/openclaw-cli.js';
+import { validateProjectName } from '../backend/context.js';
+import {
+  appendApprovedMemory,
+  buildMemoryCandidates,
+  memoryCandidateId,
+  normalizeFocus
+} from '../backend/lib/project-pulse.js';
 
 const logs = parseOpenClawLogLines('{"time":"2026-01-01","0":"ready","_meta":{"logLevelName":"DEBUG"}}\nplain line\n');
 assert.equal(logs.length, 2);
@@ -12,5 +19,31 @@ assert.deepEqual(models.map((model) => model.key), ['a']);
 
 const result = await runCommand(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], { input: 'safe stdin' });
 assert.equal(result.stdout, 'safe stdin');
+
+assert.deepEqual(normalizeFocus({ outcome: ' Ship ', nextAction: ' Test ', blocker: '' }), {
+  outcome: 'Ship',
+  nextAction: 'Test',
+  blocker: '',
+  updatedAt: null
+});
+
+const rawCandidate = { type: 'decision', text: 'Keep project memory user-controlled.', sourceSession: 's1' };
+const candidateId = memoryCandidateId(rawCandidate);
+const candidates = buildMemoryCandidates([
+  {
+    id: 's1',
+    name: 'Discovery',
+    facts: { items: [{ type: 'decision', text: rawCandidate.text, time: '2026-01-01T00:00:00Z' }] }
+  }
+]);
+assert.equal(candidates[0].id, candidateId);
+assert.equal(candidates[0].status, 'pending');
+
+const approved = appendApprovedMemory('# Project\n', { ...rawCandidate, id: candidateId });
+assert.match(approved, /已确认记忆/);
+assert.equal(appendApprovedMemory(approved, { ...rawCandidate, id: candidateId }), approved);
+assert.equal(validateProjectName('产品连续性'), '产品连续性');
+assert.throws(() => validateProjectName('../outside'), /项目名称无效/);
+assert.throws(() => validateProjectName('broken?query'), /项目名称无效/);
 
 console.log('Unit checks passed.');

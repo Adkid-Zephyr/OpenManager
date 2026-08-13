@@ -1,7 +1,7 @@
 {
   "name": "openmanager",
-  "version": "0.1.0",
-  "description": "Local project workspace manager built for OpenClaw.",
+  "version": "0.2.0",
+  "description": "Project continuity and controlled memory for OpenClaw.",
   "type": "module",
   "private": false,
   "bin": {
@@ -25,8 +25,9 @@
   },
   "keywords": [
     "openclaw",
+    "memory",
+    "project-continuity",
     "workspace",
-    "agent",
     "project-manager",
     "local-first"
   ],

@@ -11,57 +11,62 @@
   <img alt="license" src="https://img.shields.io/github/license/Adkid-Zephyr/OpenManager?style=flat-square">
   <img alt="node" src="https://img.shields.io/badge/node-20%2B-1F7A5A?style=flat-square">
   <img alt="local first" src="https://img.shields.io/badge/local--first-yes-1B2F78?style=flat-square">
-  <img alt="openclaw" src="https://img.shields.io/badge/OpenClaw-integrated-2347D3?style=flat-square">
+  <img alt="openclaw" src="https://img.shields.io/badge/OpenClaw-2026.7.1--2-2347D3?style=flat-square">
 </p>
 
 <p align="center">
-  一个为 OpenClaw 设计的本地优先项目工作台，重点解决多项目并行、长期记忆和清晰的会话边界。
+  OpenClaw 的项目连续性与可控记忆工作台。
 </p>
+
+OpenManager 只解决一个昂贵的问题：隔几天回到 OpenClaw 项目时，不知道现在什么最重要。
+
+它把四件事放在一起：
+
+- 这阶段真正要达成的结果
+- 推动结果的唯一下一步
+- 最近工作线程与项目行动
+- 只有经你确认才会写入的长期记忆
+
+OpenClaw 仍然负责执行；OpenManager 是它上面那层很薄的“项目连续性”。
 
 <p align="center">
-  <a href="#一分钟部署"><strong>一分钟部署</strong></a> ·
-  <a href="#给-openclaw-的一键部署-prompt"><strong>OpenClaw 一键部署</strong></a> ·
-  <a href="https://github.com/Adkid-Zephyr/OpenManager"><strong>GitHub</strong></a> ·
-  <a href="./README.md"><strong>English README</strong></a>
+  <img src="./docs/screenshots/overview.png" alt="OpenManager 项目焦点与记忆收件箱" width="100%">
 </p>
 
-OpenManager 是一个为 OpenClaw 设计的本地优先项目工作台。
+## 它解决什么痛点
 
-它的作用是给 OpenClaw 补上一层更稳定的“项目工作空间”：
+聊天记录不是项目系统。工作持续几天后，常见问题是：
 
-- 一个项目对应一个长期工作容器
-- 一个会话对应一条工作线程
-- 共享记忆、任务、文件和 agent 绑定都挂在正确的项目下面
+- 重返成本高：真正开工前要重读很长的对话
+- 项目串线：另一个项目的决定或约束混入当前上下文
+- 不信任记忆：不知道系统记住了什么、为什么记住
+- 有很多活动但没有方向：任务不少，却没有明确的唯一下一步
 
-如果你经常同时推进多个项目、长期续接上下文、或者不想每次重新解释背景，OpenManager 就是为这种使用方式准备的。
+OpenManager 把使用方式收敛为三步：
 
-<p align="center">
-  <img src="./docs/screenshots/overview.png" alt="OpenManager overview" width="100%">
-</p>
+1. 打开项目，10 秒读完当前焦点。
+2. 审核 OpenClaw 想长期记住的内容。
+3. 点击“开始推进”，带着正确上下文继续。
 
-## 为什么做这个项目
+## 产品边界
 
-OpenManager 把：
+OpenManager 只负责：
 
-- `Project` 当成工作空间边界
-- `Session` 当成对话边界
-- `Agent` 当成执行边界
+- 项目创建、切换、重命名和删除
+- 项目焦点：阶段结果、唯一下一步、当前阻碍
+- 轻量项目行动
+- 可续接的工作线程
+- 本地分层会话记忆
+- 事实进入长期记忆前的人工审核
 
-这套模型特别适合下面几种情况：
+OpenManager 的主界面不再重复 OpenClaw 已经负责的 Skills、Cron、模型、Agent、插件和运行时管理。旧工作流仍可通过 `/classic.html` 使用，便于平滑迁移。
 
-- 你同时推进多个 OpenClaw 项目，容易串线
-- 一个项目会持续很多天甚至很多周，需要长期记忆
-- 同一个项目有不同阶段，比如规划、执行、排查、发布
-- 你希望文件、任务、记忆和对话都回到同一个项目上下文里
+## 一分钟启动
 
-## 一分钟部署
-
-### 前置要求
+前置要求：
 
 - Node.js 20+
-- OpenClaw 已安装，并且在你的 shell 里可正常使用
-
-### 本地启动
+- OpenClaw 已安装，并能在同一个 shell 中正常运行
 
 ```bash
 git clone https://github.com/Adkid-Zephyr/OpenManager.git
@@ -70,313 +75,85 @@ npm install
 npm start
 ```
 
-然后打开：
+打开 [http://127.0.0.1:3456/](http://127.0.0.1:3456/)。
 
-```text
-http://127.0.0.1:3456/
-```
+OpenManager 启动后会检查本地 OpenClaw CLI，并显示记忆和原生会话是否可用。当前同步基线是 OpenClaw `2026.7.1-2`。
 
-手册页：
-
-```text
-http://127.0.0.1:3456/manual.html
-```
-
-### 这一步实际会做什么
-
-- 启动本地网页界面
-- 启动本地 Node.js API
-- 运行数据写入你的 OpenClaw workspace，而不是仓库目录
-- 通过 OpenClaw 提供 agent、对话、模型、Skills、Cron 等能力
-
-## 给 OpenClaw 的一键部署 Prompt
-
-如果你想直接让 OpenClaw、Codex 或其他编码 agent 帮你把这个项目部署好，直接给它这段提示词：
-
-```text
-帮我克隆 https://github.com/Adkid-Zephyr/OpenManager.git，安装依赖，启动本地服务，验证 http://127.0.0.1:3456/ 和 http://127.0.0.1:3456/manual.html 都能正常打开，然后告诉我如何保持后台运行，以及下次如何重新打开。
-```
-
-如果你希望它解释得更完整，可以用这版：
-
-```text
-我要把 OpenManager 部署成本地日常使用的 OpenClaw 项目工作台。请帮我克隆 https://github.com/Adkid-Zephyr/OpenManager.git，确认 OpenClaw 在当前 shell 可用，安装依赖，启动应用，验证 UI 和手册页都能打开，说明运行数据会写到哪里，并告诉我下次重新启动的准确命令。
-```
-
-## 你能得到什么
-
-- 多项目本地工作台
-- 项目级共享记忆
-- 面向长对话的会话记忆分层
-- 每个项目自己的任务和上传文件
-- 一键绑定专属 OpenClaw agent
-- 可选的本地 Codex 执行模式
-- 面向高阶用户的 Skills / Cron 面板
-- 内置的可视化用户手册
-
-## 产品预览
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>共享记忆</strong><br>
-      用来沉淀项目目标、范围、约束和长期有效的背景信息。
-      <br><br>
-      <img src="./docs/screenshots/guide-memory-focus.png" alt="OpenManager shared memory" width="100%">
-    </td>
-    <td width="50%" valign="top">
-      <strong>会话记忆</strong><br>
-      用来保持当前线程的工作状态、最近结论和下一步接续。
-      <br><br>
-      <img src="./docs/screenshots/guide-conversation-focus.png" alt="OpenManager session memory" width="100%">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Skills 面板</strong><br>
-      正式工作前先确认哪些能力可用、缺依赖或暂时关闭。
-      <br><br>
-      <img src="./docs/screenshots/guide-skills-focus.png" alt="OpenManager skills" width="100%">
-    </td>
-    <td width="50%" valign="top">
-      <strong>Cron 面板</strong><br>
-      把固定的提醒、巡检和回顾动作做成可重复工作流。
-      <br><br>
-      <img src="./docs/screenshots/guide-cron-focus.png" alt="OpenManager cron" width="100%">
-    </td>
-  </tr>
-</table>
-
-## 项目截图
-
-更多截图可以直接查看 [`docs/screenshots/`](./docs/screenshots/)。
-
-## 产品结构
-
-### 核心对象关系
+## 可控记忆如何工作
 
 ```mermaid
 flowchart LR
-  A["Project"] --> B["共享记忆"]
-  A --> C["Sessions"]
-  A --> D["Tasks"]
-  A --> E["Uploads"]
-  A --> F["Agent / 运行配置"]
-  C --> G["原始对话历史"]
-  C --> H["Hot memory"]
-  C --> I["Facts"]
-  C --> J["Summary"]
+  A["项目对话"] --> B["会话事实"]
+  B --> C["记忆收件箱"]
+  C -->|"确认"| D["项目长期记忆"]
+  C -->|"忽略"| E["丢弃候选"]
+  D --> F["下一次 OpenClaw 执行"]
+  G["项目焦点"] --> F
 ```
 
-### 运行架构
+原始消息、当前工作集、结构化事实和阶段摘要会保存在不同的本地文件中。模型提取出的事实不会自动变成长期记忆；确认动作明确、可追踪、可重复执行而不会重复写入。
 
-```mermaid
-flowchart LR
-  U["浏览器 UI"] --> S["OpenManager 本地服务"]
-  S --> W["OpenClaw workspace 文件"]
-  S --> O["OpenClaw CLI / Gateway"]
-  W --> P["projects/<project>/ memory tasks uploads"]
-  O --> R["Agents / models / chat / skills / cron"]
-```
+## 项目数据
 
-### 对话与记忆流转
-
-```mermaid
-flowchart TD
-  A["用户消息"] --> B["项目 + 会话上下文"]
-  B --> C["shared.md"]
-  B --> D["hot.json + facts.json"]
-  B --> E["summary.md"]
-  B --> F["最近几条 jsonl"]
-  C --> G["OpenClaw 执行"]
-  D --> G
-  E --> G
-  F --> G
-  G --> H["助手回复"]
-  H --> I["回写会话记忆"]
-```
-
-## 你能得到什么
-
-## 推荐使用方式
-
-1. 先为一个长期主题创建一个项目。
-2. 把目标、范围、约束和下一步写进共享记忆。
-3. 按阶段拆会话，比如需求梳理、接口联调、问题排查、发布收尾。
-4. 把任务和文件都挂到同一个项目里，不要散落在多个工具里。
-5. 当项目变成长周期工作流时，再绑定专属 agent。
-
-推荐命名：
-
-- 项目名：`官网改版`、`数据看板`、`内容选题库`、`客户交付 Alpha`
-- 会话名：`需求梳理`、`接口联调`、`发布收尾`、`问题排查`
-
-## OpenClaw 集成说明
-
-OpenManager 依赖 OpenClaw CLI 提供下面这些能力：
-
-- 列出和创建 agent
-- 通过 gateway agent 发起对话
-- 列出可用模型
-- 管理 Skills
-- 管理 Cron
-
-它是本地优先工具，但有些动作会影响 OpenClaw 的全局环境：
-
-- Skills 开关会写入你的 OpenClaw 用户配置
-- Cron 会写入你的 OpenClaw 运行环境
-
-这是设计上的有意行为，但需要在使用前知道。
-
-## 环境变量
-
-- `PORT`
-  默认：`3456`
-
-- `HOST`
-  默认：`127.0.0.1`
-
-- `OPENMANAGER_WORKSPACE_DIR`
-  可选，用来指定 OpenManager 的运行数据目录
-
-- `OPENCLAW_WORKSPACE_DIR`
-  可选，兼容你已有的 OpenClaw workspace 配置方式
-
-- `OPENCLAW_HOME`
-  可选，用来指定 OpenClaw 主目录
-
-- `OPENMANAGER_ALLOWED_ORIGINS`
-  可选，逗号分隔，允许额外 origin 调用本地 API
-
-如果没有额外指定 workspace，OpenManager 默认使用：
-
-```text
-~/.openclaw/workspace
-```
-
-## 运行数据结构
-
-运行数据不会写进仓库，而是写进你的 OpenClaw workspace：
+运行数据不写进仓库，而是放在 OpenClaw 工作区：
 
 ```text
 projects/<project>/
-├── .project.json
+├── .project.json             # 项目焦点和当前线程
 ├── memory/
-│   ├── shared.md
-│   ├── session-<id>.meta.json
-│   ├── session-<id>.jsonl
-│   ├── session-<id>.hot.json
-│   ├── session-<id>.facts.json
-│   ├── session-<id>.summary.md
-│   └── session-<id>.md
-├── tasks/
-│   └── tasks.json
-└── uploads/
+│   ├── shared.md             # 用户确认过的长期记忆
+│   ├── .review.json          # 记忆审核记录
+│   ├── session-*.meta.json
+│   ├── session-*.jsonl       # 原始事件流
+│   ├── session-*.hot.json
+│   ├── session-*.facts.json
+│   └── session-*.summary.md
+└── tasks/
+    └── tasks.json
 ```
 
-初始化的 `shared.md` 模板会引导新用户填写：
+旧版 `session-*.md` 会在读取时自动迁移；旧版完整界面仍保留为 Classic。
 
-- 一句话目标
-- 成功标准
-- 当前范围
-- 关键背景
-- 工作约定
-- 下一步
+## 环境变量
+
+- `PORT`：默认 `3456`
+- `HOST`：默认 `127.0.0.1`
+- `OPENMANAGER_WORKSPACE_DIR`：明确指定运行数据目录
+- `OPENCLAW_WORKSPACE_DIR`：兼容旧配置的工作区覆盖
+- `OPENCLAW_HOME`：OpenClaw 主目录
+- `OPENMANAGER_ALLOWED_ORIGINS`：允许访问本地 API 的额外浏览器 Origin
+
+未指定时，OpenManager 优先跟随 OpenClaw 配置的工作区，最后回退到 `~/.openclaw/workspace`。
 
 ## 隐私与安全
 
-- 这个仓库设计上不保存你的个人运行数据
-- 项目对话、上传文件和记忆文件都在 workspace，不在仓库里
-- 默认监听 `127.0.0.1`，避免误把网页暴露到局域网
-- 浏览器侧 API 默认只允许 OpenManager 本地页面自己的 origin 调用，能降低恶意网页直接调用本地 API 的风险
-- 你正常按 `http://127.0.0.1:3456/` 使用时，不会受到这个限制影响
-- 如果你故意把 UI 放到别的域名或反向代理后面，需要自己配置 `OPENMANAGER_ALLOWED_ORIGINS`
-- 除非你明确知道自己在做什么，否则不要把 `HOST` 改成 `0.0.0.0`
+- 运行数据默认只保存在本地。
+- 服务默认只监听本机回环地址。
+- 浏览器 API 有 Origin 限制。
+- 项目名不能包含路径或 URL 分隔字符。
+- 删除和重命名只能作用于受管项目目录。
+- 记忆候选在确认前会由服务端重新验证。
 
-## 常见问题
+OpenManager 是单用户本地工具，没有多用户鉴权。除非理解并接受网络风险，不要使用 `HOST=0.0.0.0` 暴露服务。
 
-### 页面打开了，但项目操作失败
-
-先确认 OpenClaw 在同一个 shell 里可用：
+## 开发与验证
 
 ```bash
-openclaw --help
+npm run dev
+npm run typecheck
+npm test
 ```
 
-### 我想把数据放到别的目录
+`npm test` 包含单测、生产构建、smoke 和浏览器核心闭环回归。
 
-这样启动：
+## 文档
 
-```bash
-OPENMANAGER_WORKSPACE_DIR=/your/path npm start
-```
+- [使用指南](./USER_GUIDE.md)
+- [核心产品边界](./docs/core-features.md)
+- [项目地图](./docs/project-map.md)
+- [回归清单](./docs/regression-checklist.md)
+- [参与贡献](./CONTRIBUTING.md)
 
-### 我用了自定义域名或反向代理
+## License
 
-需要显式放行 origin：
-
-```bash
-OPENMANAGER_ALLOWED_ORIGINS=https://your-domain.example npm start
-```
-
-### 我想让局域网其他设备访问
-
-可以，但这不再是最安全默认值：
-
-```bash
-HOST=0.0.0.0 npm start
-```
-
-只有在你理解网络暴露范围时才这样做。
-
-## 脚本
-
-- `npm start`
-  启动应用
-
-- `npm run dev`
-  直接启动后端
-
-- `npm run sync:compat`
-  把 `frontend/*` 同步到根目录兼容入口
-
-- `npm test`
-  启动服务并做 smoke test
-
-## 仓库结构
-
-```text
-openmanager/
-├── app.html
-├── api.js
-├── manual.html
-├── frontend/
-│   ├── index.html
-│   ├── api.js
-│   └── manual.html
-├── backend/
-│   ├── context.js
-│   ├── server.js
-│   ├── lib/
-│   └── routes/
-├── docs/
-├── scripts/
-├── cli.js
-├── USER_GUIDE.md
-├── SEPARATION_NOTES.md
-└── SKILL.md
-```
-
-## 当前限制
-
-- 这是本地工具，没有多用户鉴权层
-- Cron 和 Skills 依赖一个可正常工作的 OpenClaw CLI 环境
-- 一些便捷操作默认仍然假设你在桌面环境里使用
-
-## 相关文档
-
-- [English README](./README.md)
-- [USER_GUIDE.md](./USER_GUIDE.md)
-- [SEPARATION_NOTES.md](./SEPARATION_NOTES.md)
-- [SKILL.md](./SKILL.md)
-- [Release Notes v0.1.0](./docs/release-v0.1.0.md)
+MIT

@@ -1,6 +1,6 @@
 ---
 name: openmanager
-description: Local-first OpenClaw project workspace manager with project memory, session memory, task tracking, uploads, agent binding, Skills, and Cron controls.
+description: Run OpenManager as a local project-continuity and controlled-memory workspace for OpenClaw. Use it to resume long-running projects, expose one next action, and review durable memory candidates.
 metadata:
   openclaw:
     requires:
@@ -11,66 +11,31 @@ metadata:
 
 # OpenManager
 
-OpenManager is an OpenClaw-oriented workspace manager. Use it when you want one project to hold:
+Use OpenManager when an OpenClaw user needs stable boundaries across long-running projects and wants explicit control over durable memory.
 
-- shared memory
-- multiple conversation sessions
-- tasks
-- uploaded files
-- agent binding and model defaults
-
-## Recommended Run
+## Start
 
 ```bash
 npm install
 npm start
 ```
 
-Open:
+Open `http://127.0.0.1:3456/`.
 
-```text
-http://127.0.0.1:3456/
-```
+## Recommended Workflow
 
-## CLI
+1. Create or select the real project.
+2. Keep the project pulse limited to an outcome, one next action, and an optional blocker.
+3. Review extracted decisions, constraints, todos, and preferences in the memory inbox.
+4. Approve only information that will still matter in future work.
+5. Use **Start progressing** to invoke OpenClaw with the project pulse and approved memory.
 
-```bash
-# Create a project
-node cli.js create <project-name> [description]
+## Boundaries
 
-# List projects
-node cli.js list
+- OpenManager owns project continuity and controlled memory.
+- OpenClaw owns Skills, Cron, plugins, models, agents, and runtime administration.
+- `/classic.html` is available for legacy advanced controls.
 
-# Switch current project
-node cli.js switch <project-name>
+## Runtime Data
 
-# Inspect project
-node cli.js info [project-name]
-
-# Create a session
-node cli.js session create [session-name]
-
-# Add a task
-node cli.js task add "任务描述"
-```
-
-## Runtime Layout
-
-Runtime data is stored in the OpenClaw workspace, by default:
-
-```text
-~/.openclaw/workspace/projects/
-```
-
-You can override that with:
-
-- `OPENMANAGER_WORKSPACE_DIR`
-- `OPENCLAW_WORKSPACE_DIR`
-- `OPENCLAW_HOME`
-
-## Usage Pattern
-
-- One long-lived project for one real workstream
-- One session for one stage of work
-- Shared memory for durable project background
-- Session memory for task-specific context
+Data is local and defaults to the configured OpenClaw workspace under `projects/`. Override it with `OPENMANAGER_WORKSPACE_DIR` when needed.

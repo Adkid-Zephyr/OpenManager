@@ -1,2 +1,2 @@
-import './legacy/app.css';
-import './legacy/app.ts';
+import './focus.css';
+import './focus-app.ts';

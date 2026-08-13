@@ -3,327 +3,123 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenManager</title>
-  
+  <meta name="description" content="OpenManager — OpenClaw 的项目焦点与可控记忆工作台">
+  <title>OpenManager · Focus for OpenClaw</title>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <div class="brand-block">
-          <h1>OpenManager</h1>
-          <div class="brand-tagline">Tailored Workspace</div>
-          <div class="subtitle">多线并行，记忆成序</div>
-        </div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-symbol">OM</div>
+        <div><strong>OpenManager</strong><span>Focus for OpenClaw</span></div>
       </div>
-      <div class="header-actions">
-        <input type="text" id="searchInput" placeholder="🔍 搜索项目/任务..." style="padding: 8px 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; width: 200px;" oninput="handleSearch()">
-        <button class="btn btn-secondary" onclick="openManual()">📘 使用手册</button>
-        <button class="btn btn-secondary" onclick="openWorkspaceWindow()">+ 新建窗口</button>
-        <button class="btn btn-primary" onclick="showCreateProjectModal()">+ 新建项目</button>
+
+      <div class="sidebar-heading"><span>项目</span><span id="projectCount">0</span></div>
+      <nav id="projectList" class="project-list"></nav>
+      <button class="new-project" onclick="showCreateProjectModal()">＋ 新建项目</button>
+
+      <div class="openclaw-card">
+        <div class="sync-title"><span id="syncDot" class="sync-dot"></span><strong id="syncLabel">正在连接…</strong></div>
+        <p id="syncMeta">检查记忆和会话能力</p>
+        <button onclick="syncOpenClaw()">重新同步</button>
       </div>
-    </header>
-    
-    <div class="main-grid">
-      <!-- 左侧：项目列表 -->
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">📁 项目列表</span>
-          <span class="subtitle" id="projectCount">0 个项目</span>
+    </aside>
+
+    <main class="main-content">
+      <section id="emptyState" class="welcome-state">
+        <span class="eyebrow">PROJECT CONTINUITY</span>
+        <h1>每次回来，<br>都知道从哪里继续。</h1>
+        <p>OpenManager 把 OpenClaw 的会话和记忆收敛成一个清楚的项目焦点。</p>
+        <button class="btn primary" onclick="showCreateProjectModal()">创建第一个项目</button>
+      </section>
+
+      <div id="workspace" hidden>
+        <header class="project-header">
+          <div>
+            <span class="eyebrow">CURRENT PROJECT</span>
+            <h1 id="projectTitle"></h1>
+            <p id="projectDescription"></p>
+          </div>
+          <div class="header-buttons">
+            <button class="btn subtle" onclick="showProjectManager()">管理项目</button>
+            <button class="btn subtle" onclick="createSession()">新工作线程</button>
+            <button class="btn primary" onclick="startProject()">开始推进 →</button>
+          </div>
+        </header>
+
+        <section class="focus-card">
+          <div class="section-heading">
+            <div><span class="eyebrow">PROJECT PULSE</span><h2>现在最重要的事</h2></div>
+            <span id="focusUpdated" class="quiet"></span>
+          </div>
+          <div class="focus-grid">
+            <label class="focus-field outcome"><span>本阶段要达成</span><textarea id="outcomeInput" rows="3" placeholder="用一句话定义这阶段真正要交付的结果"></textarea></label>
+            <label class="focus-field next"><span>下一步行动</span><textarea id="nextActionInput" rows="3" placeholder="只能写一个最重要的下一步"></textarea></label>
+            <label class="focus-field blocker"><span>当前阻碍</span><textarea id="blockerInput" rows="3" placeholder="没有阻碍就留空"></textarea></label>
+          </div>
+          <div class="focus-footer"><span>这三项会在每次继续工作时注入 OpenClaw。</span><button class="btn dark" onclick="saveFocus()">保存焦点</button></div>
+        </section>
+
+        <div class="content-grid">
+          <section class="content-card next-card">
+            <div class="section-heading"><div><span class="eyebrow">NEXT</span><h2>接下来</h2></div><span id="taskCount" class="count-pill">0</span></div>
+            <div id="taskList" class="next-list"></div>
+            <div class="quick-add"><input id="quickTaskInput" placeholder="添加一个明确行动…"><button onclick="addTask()">添加</button></div>
+          </section>
+
+          <section class="content-card sessions-card">
+            <div class="section-heading"><div><span class="eyebrow">RESUME</span><h2>最近工作</h2></div><button class="text-button" onclick="createSession()">新建</button></div>
+            <div id="sessionList" class="session-list"></div>
+          </section>
         </div>
-        <ul class="project-list" id="projectList">
-          <!-- 项目列表动态生成 -->
-        </ul>
+
+        <section class="memory-card">
+          <div class="memory-intro">
+            <span class="eyebrow">MEMORY INBOX</span>
+            <h2>OpenClaw 想记住什么，由你决定。</h2>
+            <p>对话中提取的决策、约束和偏好会先进入收件箱；确认后才写入项目长期记忆。</p>
+            <div><span id="memoryBadge" class="memory-badge">已整理</span><button class="text-button" onclick="showMemoryEditor()">编辑完整记忆</button></div>
+          </div>
+          <div id="memoryCandidates" class="memory-candidates"></div>
+        </section>
+
+        <section id="runPanel" class="run-panel" hidden>
+          <div class="run-orbit"></div>
+          <div><strong id="runStatus">OpenClaw 正在工作</strong><pre id="runResult"></pre></div>
+        </section>
       </div>
-      
-      <!-- 中间：主内容区 -->
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title" id="currentProjectTitle">未选择项目</span>
-        </div>
-        
-        <div id="noProjectSelected" class="empty-state">
-          <div class="empty-state-icon">📭</div>
-          <div>先创建一个项目工作台</div>
-          <div style="margin-top: 8px; font-size: 13px;">建议按目标命名，例如「官网改版」「数据看板」「播客选题库」</div>
-        </div>
-        
-        <div id="projectContent" style="display: none;">
-          <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-value" id="sessionCount">0</div>
-              <div class="stat-label">会话</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-value" id="pendingTaskCount">0</div>
-              <div class="stat-label">待办任务</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-value" id="completedTaskCount">0</div>
-              <div class="stat-label">已完成</div>
-            </div>
-          </div>
-          
-          <div class="tabs">
-            <div class="tab active" data-tab="sessions" onclick="switchTab('sessions', this)">💬 会话</div>
-            <div class="tab" data-tab="tasks" onclick="switchTab('tasks', this)">📋 任务</div>
-            <div class="tab" data-tab="cron" onclick="switchTab('cron', this)">⏰ Cron</div>
-            <div class="tab" data-tab="skills" onclick="switchTab('skills', this)">🔧 技能</div>
-            <div class="tab" data-tab="memory" onclick="switchTab('memory', this)">🧠 记忆</div>
-          </div>
-          
-          <div id="sessionsTab">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-              <div>
-                <span style="font-weight: 500; color: #666;">项目会话</span>
-                <span style="font-size: 12px; color: #999; margin-left: 8px;" id="currentSessionLabel"></span>
-              </div>
-              <button class="btn btn-primary" onclick="showCreateSessionModal()">+ 新会话</button>
-            </div>
-            <ul class="session-list" id="sessionList"></ul>
-          </div>
-          
-          <div id="tasksTab" style="display: none;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-              <span style="font-weight: 500; color: #666;">任务列表</span>
-              <button class="btn btn-primary" onclick="showAddTaskModal()">+ 添加任务</button>
-            </div>
-            <ul class="task-list" id="taskList"></ul>
-          </div>
-          
-          <div id="cronTab" style="display: none;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-              <div>
-                <span style="font-weight: 500; color: #666;">⏰ Cron 任务管理</span>
-                <span style="font-size: 12px; color: #999; margin-left: 8px;">定时任务调度</span>
-              </div>
-              <button class="btn btn-primary" onclick="showAddCronModal()" title="添加任务" style="padding: 6px 12px; font-size: 13px;">+ 添加任务</button>
-            </div>
-            <div id="cronList" style="max-height: 600px; overflow-y: auto;">
-              <div style="text-align: center; padding: 40px; color: #666;">
-                <div style="width: 24px; height: 24px; border: 3px solid #2347d3; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-                加载 Cron 任务中...
-              </div>
-            </div>
-            <div style="margin-top: 16px; padding: 12px; background: rgba(238,241,244,0.76); border: 1px solid rgba(126,135,148,0.12); border-radius: 12px; font-size: 12px; color: #4c5360;">
-              💡 <strong>提示：</strong>Cron 表达式格式：分 时 日 月 周（例如：0 2 * * * = 每天凌晨 2 点）
-            </div>
-          </div>
-          
-          <div id="skillsTab" style="display: none;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-              <div>
-                <span style="font-weight: 500; color: #666;">🔧 技能管理</span>
-                <span style="font-size: 12px; color: #999; margin-left: 8px;">管理 OpenClaw 技能</span>
-              </div>
-              <button class="btn btn-secondary" onclick="refreshSkills()" title="刷新" style="padding: 6px 12px; font-size: 13px;">🔄 刷新</button>
-            </div>
-            <div id="skillsList" style="max-height: 600px; overflow-y: auto;">
-              <div style="text-align: center; padding: 40px; color: #666;">
-                <div style="width: 24px; height: 24px; border: 3px solid #2347d3; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-                加载技能列表中...
-              </div>
-            </div>
-            <div style="margin-top: 16px; padding: 12px; background: rgba(238,241,244,0.76); border: 1px solid rgba(126,135,148,0.12); border-radius: 12px; font-size: 12px; color: #4c5360;">
-              💡 <strong>提示：</strong>技能开关会修改当前用户的 OpenClaw 全局配置 `openclaw.json`。现有会话可能继续使用旧快照，新会话会立刻使用新状态。
-            </div>
-          </div>
-          
-          <div id="memoryTab" style="display: none;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-              <span style="font-weight: 500; color: #666;">共享记忆</span>
-              <button class="btn btn-primary" onclick="editSharedMemory()">✏️ 编辑</button>
-            </div>
-            <div class="memory-viewer" id="sharedMemory">加载中...</div>
-          </div>
-        </div>
-      </div>
-      
-      <!-- 右侧：项目信息 -->
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">ℹ️ 项目信息</span>
-        </div>
-        <div id="projectInfo" class="empty-state">
-          <div class="empty-state-icon">ℹ️</div>
-          <div>选择项目查看详情</div>
-        </div>
-        <div id="projectInfoContent" style="display: none;">
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">项目名称</div>
-            <div style="font-weight: 500;" id="infoName"></div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">描述</div>
-            <div style="color: #666;" id="infoDesc"></div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">创建时间</div>
-            <div style="color: #666;" id="infoCreatedAt"></div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">路径</div>
-            <div style="font-size: 11px; color: #999; word-break: break-all;" id="infoPath"></div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">绑定 Agent</div>
-            <div style="color: #666;" id="infoAgent">未绑定</div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">工作区路径</div>
-            <div style="font-size: 11px; color: #999; word-break: break-all;" id="infoWorkspace">默认主工作区</div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">默认模型</div>
-            <div style="color: #666;" id="infoModel"></div>
-          </div>
-          <div style="border-top: 1px solid #e0e0e0; padding-top: 16px;">
-            <button class="btn btn-secondary" style="width: 100%; margin-bottom: 8px;" onclick="showProjectSettingsModal()">⚙️ 项目设置</button>
-            <button class="btn btn-secondary" style="width: 100%; margin-bottom: 8px;" onclick="openProjectFolder()">📂 打开项目文件夹</button>
-            <button class="btn btn-secondary" style="width: 100%; margin-bottom: 8px;" onclick="exportProject()">📤 导出项目</button>
-            <button class="btn btn-primary" style="width: 100%; margin-bottom: 8px;" onclick="renameCurrentProject()">✏️ 重命名</button>
-            <button class="btn btn-danger" style="width: 100%;" onclick="deleteCurrentProject()">🗑️ 删除项目</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </main>
   </div>
-  
-  <!-- 创建项目弹窗 -->
+
   <div class="modal-overlay" id="createProjectModal">
     <div class="modal">
-      <h2>📁 创建新项目</h2>
-      <div class="form-group">
-        <label>项目名称</label>
-        <input type="text" id="newProjectName" placeholder="例如：官网改版 / 数据看板 / 内容选题库">
-      </div>
-      <div class="form-group">
-        <label>项目描述</label>
-        <input type="text" id="newProjectDesc" placeholder="例如：围绕目标、任务和会话持续推进这个项目">
-      </div>
-      <div class="helper-card" style="margin-bottom: 16px;">
-        建议把项目名写成一个长期工作主题，把会话名写成当前阶段，例如「需求梳理」「接口联调」「发布收尾」。
-      </div>
-      <div class="helper-card" id="createProjectRuntimeDefaults" style="margin-bottom: 16px;">
-        正在读取当前 OpenManager 实例的默认模型和运行时配置。
-      </div>
-      <div class="form-group" style="margin-bottom: 12px;">
-        <label class="checkbox-card">
-          <input type="checkbox" id="newProjectAutoAgent" onchange="toggleCreateProjectAgentOptions()">
-          <span>
-            <strong>创建后自动生成并绑定 OpenClaw 子 agent</strong>
-            <small>适合把项目变成独立 agent 工作区。会自动写入项目配置，后续直接在这个项目里继续对话。</small>
-          </span>
-        </label>
-      </div>
-      <div id="createProjectAgentOptions" class="modal-section" style="display: none; margin-bottom: 20px;">
-        <h3>Agent 绑定参数</h3>
-        <div class="field-grid">
-          <div class="form-group">
-            <label>Agent 名称（可选）</label>
-            <input type="text" id="newProjectAgentName" placeholder="留空则按项目名自动生成">
-          </div>
-          <div class="form-group">
-            <label>默认模型</label>
-            <select id="newProjectModelSelect" onchange="syncModelInputFromSelect('newProjectModel', 'newProjectModelSelect')" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; margin-bottom: 10px;">
-              <option value="">正在加载可用模型...</option>
-            </select>
-            <input type="text" id="newProjectModel" value="" placeholder="留空则跟随当前 OpenClaw 默认模型，也支持手动输入 alias 或 provider/model" oninput="syncModelSelectFromInput('newProjectModel', 'newProjectModelSelect')">
-            <div class="muted-note" id="newProjectModelNote">将从 OpenClaw 同步可用模型，也支持手动输入别名或完整 model id。</div>
-          </div>
-        </div>
-        <div class="form-group" style="margin-top: 12px; margin-bottom: 0;">
-          <label>工作区路径（可选）</label>
-          <input type="text" id="newProjectWorkspacePath" placeholder="留空则使用当前项目目录">
-        </div>
-        <div class="helper-card" style="margin-bottom: 0; margin-top: 12px;">
-          创建完成后，这个项目会优先使用绑定的 agent、workspace 和模型设置。
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button class="btn btn-secondary" onclick="hideModal('createProjectModal')">取消</button>
-        <button class="btn btn-primary" onclick="createProject()">创建</button>
-      </div>
-    </div>
-  </div>
-  
-  <!-- 创建会话弹窗 -->
-  <div class="modal-overlay" id="createSessionModal">
-    <div class="modal">
-      <h2>💬 创建新会话</h2>
-      <div class="form-group">
-        <label>会话名称</label>
-        <input type="text" id="newSessionName" placeholder="例如：需求梳理 / 数据建模 / 发布计划">
-      </div>
-      <div class="modal-actions">
-        <button class="btn btn-secondary" onclick="hideModal('createSessionModal')">取消</button>
-        <button class="btn btn-primary" onclick="createSession()">创建</button>
-      </div>
-    </div>
-  </div>
-  
-  <!-- 添加任务弹窗 -->
-  <div class="modal-overlay" id="addTaskModal">
-    <div class="modal">
-      <h2>📋 添加任务</h2>
-      <div class="form-group">
-        <label>任务描述</label>
-        <textarea id="newTaskDesc" rows="3" placeholder="任务内容..."></textarea>
-      </div>
-      <div class="modal-actions">
-        <button class="btn btn-secondary" onclick="hideModal('addTaskModal')">取消</button>
-        <button class="btn btn-primary" onclick="addTask()">添加</button>
-      </div>
+      <span class="eyebrow">NEW PROJECT</span><h2>建立一个长期工作边界</h2>
+      <label>项目名称<input id="newProjectName" placeholder="例如：OpenManager 产品重构"></label>
+      <label>本阶段目标<textarea id="newProjectDesc" rows="3" placeholder="你真正想交付的结果"></textarea></label>
+      <p>不需要先配置模型、Agent 或技能。OpenManager 默认跟随你的 OpenClaw。</p>
+      <div class="modal-actions"><button class="btn subtle" onclick="hideCreateProjectModal()">取消</button><button class="btn primary" onclick="createProject()">创建项目</button></div>
     </div>
   </div>
 
-  <!-- 添加 Cron 任务弹窗 -->
-  <div class="modal-overlay" id="addCronModal">
-    <div class="modal">
-      <h2>⏰ 创建 Cron 任务</h2>
-      <div class="helper-card">
-        这是最基础的定时任务表单。创建后会用 OpenClaw Gateway 的 Cron 能力按计划触发 agent 任务。
-      </div>
-      <div class="form-group">
-        <label>任务名称</label>
-        <input type="text" id="cronJobName" placeholder="例如：每日项目巡检">
-      </div>
-      <div class="field-grid" style="margin-bottom: 16px;">
-        <div class="form-group">
-          <label>Cron 表达式</label>
-          <input type="text" id="cronJobExpr" value="0 9 * * *" placeholder="例如：0 9 * * *">
-        </div>
-        <div class="form-group">
-          <label>时区</label>
-          <input type="text" id="cronJobTimezone" value="Asia/Shanghai" placeholder="例如：Asia/Shanghai">
-        </div>
-      </div>
-      <div class="field-grid" style="margin-bottom: 16px;">
-        <div class="form-group">
-          <label>执行 Agent</label>
-          <select id="cronJobAgent" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;">
-            <option value="">main</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>思考等级</label>
-          <select id="cronJobThinking" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;">
-            <option value="off">off</option>
-            <option value="minimal">minimal</option>
-            <option value="low">low</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-group">
-        <label>任务提示词</label>
-        <textarea id="cronJobMessage" rows="4" placeholder="例如：总结今天的项目进展并提醒我未完成任务"></textarea>
-      </div>
-      <div class="modal-actions">
-        <button class="btn btn-secondary" onclick="hideModal('addCronModal')">取消</button>
-        <button class="btn btn-primary" onclick="createCronJob()">创建</button>
-      </div>
+  <div class="modal-overlay" id="memoryEditorModal">
+    <div class="modal memory-editor">
+      <span class="eyebrow">DURABLE MEMORY</span><h2>项目长期记忆</h2>
+      <p>只保留未来继续工作仍然有用的目标、约束、决策和偏好。</p>
+      <textarea id="sharedMemoryInput" rows="18"></textarea>
+      <div class="modal-actions"><button class="btn subtle" onclick="hideMemoryEditor()">取消</button><button class="btn primary" onclick="saveSharedMemory()">保存记忆</button></div>
     </div>
   </div>
+
+  <div class="modal-overlay" id="projectManagerModal">
+    <div class="modal">
+      <span class="eyebrow">PROJECT BASICS</span><h2>管理项目边界</h2>
+      <label>项目名称<input id="manageProjectName"></label>
+      <label>项目说明<textarea id="manageProjectDesc" rows="4"></textarea></label>
+      <p>模型、Agent、Skills 和定时任务继续由 OpenClaw 管理；这里仅保留项目本身。</p>
+      <div class="modal-actions split-actions"><button class="btn danger" onclick="deleteCurrentProject()">删除项目</button><span></span><button class="btn subtle" onclick="hideProjectManager()">取消</button><button class="btn primary" onclick="saveProjectBasics()">保存</button></div>
+    </div>
+  </div>
+
   <script type="module" src="/frontend/src/main.ts"></script>
 </body>
 </html>

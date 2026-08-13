@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
+import { dirname, join, resolve } from 'path';
 import { homedir } from 'os';
 
 export const PORT = Number(process.env.PORT || 3456);
@@ -34,6 +34,11 @@ function readOpenClawConfigSync() {
 }
 
 function listConfiguredAgents(config) {
+  const entries = config?.agents?.entries;
+  if (Array.isArray(entries)) return entries;
+  if (entries && typeof entries === 'object') {
+    return Object.entries(entries).map(([id, value]) => ({ id, ...(value || {}) }));
+  }
   return Array.isArray(config?.agents?.list) ? config.agents.list : [];
 }
 
@@ -234,6 +239,22 @@ export async function getProjectOrThrow(name) {
     throw new Error('项目不存在');
   }
   return { index, project };
+}
+
+export function validateProjectName(value) {
+  const name = normalizeString(value);
+  if (!name || name.length > 100 || name === '.' || name === '..' || /[\\/?#%\u0000-\u001f]/.test(name)) {
+    throw new Error('项目名称无效：请使用 1-100 个字符，且不要包含路径分隔符');
+  }
+  return name;
+}
+
+export function assertManagedProjectPath(value) {
+  const target = resolve(normalizeString(value));
+  if (dirname(target) !== resolve(PROJECTS_DIR)) {
+    throw new Error('项目路径超出 OpenManager 工作区，已拒绝操作');
+  }
+  return target;
 }
 
 export function resolveOpenClawModel(value, options = {}) {

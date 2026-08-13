@@ -9,6 +9,7 @@ import {
   buildDefaultProjectDescription,
   buildSharedMemoryTemplate
 } from './backend/lib/project-template.js';
+import { validateProjectName } from './backend/context.js';
 
 const HOME_DIR = process.env.HOME || homedir();
 const OPENCLAW_HOME = process.env.OPENCLAW_HOME || join(HOME_DIR, '.openclaw');
@@ -58,6 +59,7 @@ async function writeIndex(index) {
 
 // 创建项目
 async function createProject(name, description = '') {
+  name = validateProjectName(name);
   const index = await readIndex();
   
   if (index.projects.find(p => p.name === name)) {
@@ -75,12 +77,19 @@ async function createProject(name, description = '') {
   
   // 创建项目配置
   const config = {
+    schemaVersion: 2,
     name,
     description: description || buildDefaultProjectDescription(name),
     createdAt: new Date().toISOString(),
     currentSession: null,
     model: DEFAULT_MODEL,
-    tags: []
+    tags: [],
+    focus: {
+      outcome: description || '',
+      nextAction: '',
+      blocker: '',
+      updatedAt: new Date().toISOString()
+    }
   };
   
   await writeFile(join(projectDir, '.project.json'), JSON.stringify(config, null, 2));

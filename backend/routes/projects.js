@@ -6,8 +6,10 @@ import { promisify } from 'util';
 import {
   resolveOpenClawModel,
   PROJECTS_DIR,
+  assertManagedProjectPath,
   getProjectOrThrow,
   readIndex,
+  validateProjectName,
   writeIndex
 } from '../context.js';
 import { countSessions } from '../lib/memory-store.js';
@@ -158,7 +160,8 @@ export const projectRoutes = {
   },
 
   'POST /api/projects': async (body) => {
-    const { name, description, autoCreateAgent, agentName, workspacePath, model } = body;
+    const { description, autoCreateAgent, agentName, workspacePath, model } = body;
+    const name = validateProjectName(body.name);
     const index = await readIndex();
 
     if (index.projects.find((project) => project.name === name)) {
@@ -174,6 +177,7 @@ export const projectRoutes = {
     await mkdir(tasksDir, { recursive: true });
 
     const config = {
+      schemaVersion: 2,
       name,
       description: description || buildDefaultProjectDescription(name),
       createdAt: new Date().toISOString(),
@@ -183,7 +187,13 @@ export const projectRoutes = {
       agentId: null,
       workspacePath: workspacePath || null,
       runtime: 'gateway',
-      workspaceMode: workspacePath ? 'custom' : 'main'
+      workspaceMode: workspacePath ? 'custom' : 'main',
+      focus: {
+        outcome: description || '',
+        nextAction: '',
+        blocker: '',
+        updatedAt: new Date().toISOString()
+      }
     };
 
     await writeFile(join(projectDir, '.project.json'), JSON.stringify(config, null, 2));
@@ -345,7 +355,7 @@ export const projectRoutes = {
     }
 
     const project = index.projects[projectIdx];
-    await rm(project.path, { recursive: true, force: true });
+    await rm(assertManagedProjectPath(project.path), { recursive: true, force: true });
 
     index.projects.splice(projectIdx, 1);
     if (index.currentProject === name) {
@@ -358,7 +368,7 @@ export const projectRoutes = {
 
   'POST /api/projects/:name/rename': async (body, params) => {
     const { name } = params;
-    const { newName } = body;
+    const newName = validateProjectName(body.newName);
     const index = await readIndex();
     const projectIdx = index.projects.findIndex((project) => project.name === name);
 
@@ -368,10 +378,12 @@ export const projectRoutes = {
     }
 
     const project = index.projects[projectIdx];
-    const oldPath = project.path;
+    const oldPath = assertManagedProjectPath(project.path);
     const newPath = join(PROJECTS_DIR, newName);
 
-    await rm(newPath, { recursive: true, force: true });
+    if (existsSync(newPath)) {
+      throw new Error('目标项目目录已存在，请先处理该目录');
+    }
     await rename(oldPath, newPath);
 
     index.projects[projectIdx].name = newName;

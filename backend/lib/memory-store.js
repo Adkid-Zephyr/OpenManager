@@ -220,7 +220,7 @@ function buildFactsState(entries) {
         const key = `${rule.type}:${text}`;
         if (
           seen.has(key) ||
-          items.some((item) => item.type === rule.type && isSimilarFactText(item.text, text))
+          items.some((item) => isSimilarFactText(item.text, text))
         ) {
           continue;
         }
@@ -314,7 +314,8 @@ async function ensureMetaFromLegacy(projectPath, sessionId) {
   const meta = {
     id: sessionId,
     name: sessionId,
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   };
 
   if (existsSync(paths.legacy)) {
@@ -405,11 +406,12 @@ export async function listSessions(projectPath) {
     sessions.push({
       id,
       name: meta?.name || id,
-      createdAt: meta?.createdAt || null
+      createdAt: meta?.createdAt || null,
+      updatedAt: meta?.updatedAt || meta?.createdAt || null
     });
   }
 
-  sessions.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  sessions.sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
   return sessions;
 }
 
@@ -423,7 +425,8 @@ export async function createSessionStore(projectPath, sessionId, displayName) {
   const meta = {
     id: sessionId,
     name: displayName,
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   };
 
   await writeFile(paths.meta, JSON.stringify(meta, null, 2));
@@ -441,7 +444,7 @@ export async function readSessionMeta(projectPath, sessionId) {
 export async function renameSessionMeta(projectPath, sessionId, newName) {
   const meta = await migrateLegacyIfNeeded(projectPath, sessionId);
   const paths = getSessionPaths(projectPath, sessionId);
-  const nextMeta = { ...meta, name: newName };
+  const nextMeta = { ...meta, name: newName, updatedAt: new Date().toISOString() };
 
   await writeFile(paths.meta, JSON.stringify(nextMeta, null, 2));
 
@@ -476,6 +479,12 @@ export async function appendSessionEntry(projectPath, sessionId, entry) {
   await migrateLegacyIfNeeded(projectPath, sessionId);
   const paths = getSessionPaths(projectPath, sessionId);
   await appendFile(paths.jsonl, `${JSON.stringify(entry)}\n`);
+
+  const meta = await readSessionMeta(projectPath, sessionId);
+  await writeFile(paths.meta, JSON.stringify({
+    ...meta,
+    updatedAt: entry?.time || new Date().toISOString()
+  }, null, 2));
 
   const entries = await readSessionEntries(projectPath, sessionId, false);
   await writeDerivedMemory(projectPath, sessionId, entries);
