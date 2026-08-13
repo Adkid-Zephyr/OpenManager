@@ -11,7 +11,11 @@ function safeParseJson(text, fallback) {
 }
 
 function getSessionFileBase(projectPath, sessionId) {
-  return join(projectPath, 'memory', sessionId);
+  const normalizedId = String(sessionId || '').trim();
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]{0,119}$/u.test(normalizedId)) {
+    throw new Error('会话 ID 无效');
+  }
+  return join(projectPath, 'memory', normalizedId);
 }
 
 function getSessionPaths(projectPath, sessionId) {

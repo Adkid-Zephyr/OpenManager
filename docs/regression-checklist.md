@@ -6,6 +6,7 @@
 
 - focused root page and registered harness sync state load
 - project creation
+- external workspace validation and DSH-first simple onboarding
 - project outcome, next action, and blocker persist
 - task add and complete
 - session fact extraction creates a memory candidate
@@ -13,10 +14,12 @@
 - project description editing
 - one-click resume saves the user intent and completes a mocked harness run
 - `/classic.html` remains available
+- cross-project memory preview, commit, and undo
+- portable backup preview, restore, archive, and archive restore
 
 ## Unit And Safety
 
-`npm run unit` verifies memory candidate identity, approval idempotency, harness validation, OpenClaw parsing utilities, project focus normalization, and unsafe project-name rejection.
+`npm run unit` verifies memory candidate identity, approval idempotency, harness validation, workspace-path validation, portable bundle schema/path safety, OpenClaw parsing utilities, project focus normalization, and unsafe project-name rejection.
 
 ## Manual Release Pass
 
@@ -28,7 +31,7 @@ Before release, verify once with a real supported local harness:
 - approved shared memory appears in the next run context
 - a recent session opens the correct Classic conversation
 - renaming a project with an existing destination refuses without deleting data
-- deleting a project asks for confirmation and only removes its managed directory
+- archiving a project asks for confirmation, preserves external code, and can be restored
 - layout remains usable at desktop and narrow widths
 
 ## Release Commands

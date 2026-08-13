@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { filterAvailableModels, parseOpenClawLogLines, runCommand } from '../backend/lib/openclaw-cli.js';
-import { validateProjectName } from '../backend/context.js';
+import { PROJECTS_DIR, validateProjectName, resolveProjectChild } from '../backend/context.js';
 import { isIntegrationRoute } from '../backend/lib/router.js';
 import {
   appendApprovedMemory,
@@ -10,6 +10,8 @@ import {
   normalizeFocus
 } from '../backend/lib/project-pulse.js';
 import { normalizeHarnessConfig, validateHarnessConfig } from '../backend/lib/harness-registry.js';
+import { normalizeWorkspacePath } from '../backend/lib/workspace-path.js';
+import { projectBundleSummary, validateProjectBundle } from '../backend/lib/project-bundle.js';
 import { OpenManagerService } from '../integrations/deepseek-harness/service.js';
 import { apply as applyOpenManagerTools } from '../integrations/deepseek-harness/tools.js';
 
@@ -49,6 +51,8 @@ assert.equal(appendApprovedMemory(approved, { ...rawCandidate, id: candidateId }
 assert.equal(validateProjectName('产品连续性'), '产品连续性');
 assert.throws(() => validateProjectName('../outside'), /项目名称无效/);
 assert.throws(() => validateProjectName('broken?query'), /项目名称无效/);
+assert.equal(resolveProjectChild(`${PROJECTS_DIR}/safe-test`, 'uploads'), `${PROJECTS_DIR}/safe-test/uploads`);
+assert.throws(() => resolveProjectChild(`${PROJECTS_DIR}/safe-test`, '../outside'), /超出/);
 
 assert.deepEqual(normalizeHarnessConfig({ runtime: 'local', model: 'gpt-5' }), {
   id: 'codex',
@@ -61,6 +65,46 @@ assert.equal(validateHarnessConfig({ id: 'hermes', provider: 'deepseek', model: 
 assert.equal(validateHarnessConfig({ id: 'openclaw', model: 'deepseek/deepseek-v4-pro' }).transport, 'local');
 assert.throws(() => validateHarnessConfig({ id: 'shell' }), /不支持的执行器/);
 assert.throws(() => validateHarnessConfig({ id: 'hermes', model: 'sk-not-a-model' }), /不能包含 API key/);
+assert.equal(await normalizeWorkspacePath(process.cwd()), process.cwd());
+assert.equal(await normalizeWorkspacePath(''), null);
+await assert.rejects(() => normalizeWorkspacePath('relative/project'), /完整路径/);
+await assert.rejects(() => normalizeWorkspacePath('/openmanager/path/does/not/exist'), /不存在/);
+const portableBundle = validateProjectBundle({
+  format: 'openmanager.project',
+  schemaVersion: 1,
+  exportedAt: '2026-08-14T00:00:00.000Z',
+  project: {
+    name: 'Portable project',
+    description: 'Moves without secrets or source code.',
+    focus: { outcome: 'Ship', nextAction: 'Test', blocker: '' },
+    harness: { id: 'deepseek-harness', transport: 'local' },
+    currentSession: 'session-1'
+  },
+  tasks: { items: [{ id: 1, description: 'Validate restore', completed: false }] },
+  sessions: [{ id: 'session-1', name: 'First pass', entries: [{ type: 'user', text: 'Start' }] }],
+  memory: {
+    shared: '# Shared',
+    approvedItems: [{ type: 'decision', text: 'Keep it reversible.' }],
+    pendingItems: [],
+    reviewItems: {}
+  }
+});
+assert.deepEqual(projectBundleSummary(portableBundle), {
+  name: 'Portable project',
+  description: 'Moves without secrets or source code.',
+  sessions: 1,
+  messages: 1,
+  tasks: 1,
+  approvedMemory: 1,
+  pendingMemory: 0,
+  reviewedMemory: 0,
+  exportedAt: '2026-08-14T00:00:00.000Z'
+});
+assert.throws(() => validateProjectBundle({ format: 'unknown', schemaVersion: 1 }), /不支持/);
+assert.throws(() => validateProjectBundle({
+  ...portableBundle,
+  sessions: [{ id: '../escape', entries: [] }]
+}), /会话 ID 无效/);
 
 assert.deepEqual(validateHarnessConfig({
   id: 'deepseek-harness',

@@ -101,7 +101,8 @@ try {
   assert.equal(await page.locator('#runPanel').isVisible(), false);
   assert.equal(await page.locator('#dshWelcome').isVisible(), true);
 
-  await page.getByRole('button', { name: '管理项目' }).click();
+  await page.getByRole('button', { name: '项目设置' }).click();
+  await page.locator('#projectManagerModal .advanced-settings summary').click();
   await page.locator('#manageProjectHarness').selectOption('deepseek-harness');
   assert.equal(await page.locator('#manageProjectProvider').isDisabled(), true);
   assert.equal(await page.locator('#manageProjectModel').isDisabled(), true);
@@ -146,7 +147,51 @@ try {
   assert.ok(shared.content.includes('决定只保留用户确认后才写入长期记忆的内容。'));
   assert.ok(shared.content.includes('openmanager-memory:'));
 
-  await page.getByRole('button', { name: '管理项目' }).click();
+  await postJson('/api/projects', {
+    name: '迁移目标',
+    description: '验证记忆迁移与项目恢复。',
+    harness: { id: 'deepseek-harness', transport: 'local' }
+  });
+  const transferPreview = await postJson('/api/projects/%E8%BF%81%E7%A7%BB%E7%9B%AE%E6%A0%87/memory/transfer/preview', {
+    sourceProject: projectName
+  });
+  assert.ok(transferPreview.transferable >= 1);
+  const transfer = await postJson('/api/projects/%E8%BF%81%E7%A7%BB%E7%9B%AE%E6%A0%87/memory/transfer', {
+    sourceProject: projectName
+  });
+  assert.ok(transfer.added >= 1);
+  const migratedPulse = await apiJson('/api/projects/%E8%BF%81%E7%A7%BB%E7%9B%AE%E6%A0%87/pulse');
+  assert.equal(migratedPulse.memory.pendingCount, transfer.added);
+  const undone = await postJson(`/api/projects/%E8%BF%81%E7%A7%BB%E7%9B%AE%E6%A0%87/memory/transfer/${transfer.transferId}/undo`);
+  assert.equal(undone.removed, transfer.added);
+
+  const backup = await apiJson(`/api/projects/${encodeURIComponent(projectName)}/export`);
+  assert.equal(backup.export.format, 'openmanager.project');
+  assert.ok(backup.summary.sessions >= 1);
+  const backupPreview = await postJson('/api/projects/import/preview', {
+    bundle: backup.export,
+    name: '恢复副本'
+  });
+  assert.equal(backupPreview.nameAvailable, true);
+  await postJson('/api/projects/import', { bundle: backup.export, name: '恢复副本' });
+  const restoredPulse = await apiJson('/api/projects/%E6%81%A2%E5%A4%8D%E5%89%AF%E6%9C%AC/pulse');
+  assert.equal(restoredPulse.project.name, '恢复副本');
+  assert.equal(restoredPulse.project.focus.nextAction, '完成可审核记忆闭环');
+
+  const archived = await apiJson('/api/projects/%E6%81%A2%E5%A4%8D%E5%89%AF%E6%9C%AC', { method: 'DELETE' });
+  assert.equal(archived.archived, true);
+  const archives = await apiJson('/api/projects/archive');
+  assert.ok(archives.archives.some((item) => item.archiveId === archived.archiveId));
+  await postJson(`/api/projects/archive/${archived.archiveId}/restore`, { name: '恢复副本' });
+  assert.equal((await apiJson('/api/projects/%E6%81%A2%E5%A4%8D%E5%89%AF%E6%9C%AC/pulse')).project.name, '恢复副本');
+
+  await postJson(`/api/projects/${encodeURIComponent(projectName)}/switch`);
+  await page.reload({ waitUntil: 'networkidle' });
+
+  await page.getByRole('button', { name: '项目设置' }).click();
+  if (!await page.locator('#manageProjectHarness').isVisible()) {
+    await page.locator('#projectManagerModal .advanced-settings summary').click();
+  }
   await page.locator('#manageProjectDesc').fill('只做项目焦点、任务、会话与可控记忆。');
   await page.locator('#manageProjectHarness').selectOption('hermes');
   assert.equal(await page.locator('#manageProjectProvider').isDisabled(), false);
@@ -163,7 +208,7 @@ try {
     transport: 'local'
   });
 
-  await page.getByRole('button', { name: '开始推进 →' }).click();
+  await page.getByRole('button', { name: '继续推进 →' }).click();
   await page.getByText('已根据唯一下一步开始推进。').waitFor({ timeout: 10000 });
   const sessionMemory = await apiJson(`/api/projects/${encodeURIComponent(projectName)}/sessions/${created.sessionId}/memory`);
   assert.ok(sessionMemory.content.includes('当前最重要的下一步是：完成可审核记忆闭环'));

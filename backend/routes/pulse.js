@@ -14,6 +14,7 @@ import {
   readSessionHotState
 } from '../lib/memory-store.js';
 import { normalizeHarnessConfig } from '../lib/harness-registry.js';
+import { commitMemoryTransfer, previewMemoryTransfer, undoMemoryTransfer } from '../lib/memory-transfer.js';
 
 async function readJson(path, fallback) {
   if (!existsSync(path)) return fallback;
@@ -67,6 +68,15 @@ async function readProjectState(project) {
 }
 
 export const pulseRoutes = {
+  'POST /api/projects/:name/memory/transfer/preview': async (body, params) =>
+    previewMemoryTransfer(params.name, body.sourceProject),
+
+  'POST /api/projects/:name/memory/transfer': async (body, params) =>
+    commitMemoryTransfer(params.name, body.sourceProject),
+
+  'POST /api/projects/:name/memory/transfer/:transferId/undo': async (_body, params) =>
+    undoMemoryTransfer(params.name, params.transferId),
+
   'GET /api/projects/:name/pulse': async (_body, params) => {
     const { project } = await getProjectOrThrow(params.name);
     const state = await readProjectState(project);
@@ -78,6 +88,8 @@ export const pulseRoutes = {
         focus: normalizeFocus(state.config.focus),
         currentSession: state.config.currentSession || null,
         agentId: state.config.agentId || null,
+        workspacePath: state.config.workspacePath || null,
+        workspaceMode: state.config.workspaceMode || 'main',
         harness: normalizeHarnessConfig(state.config)
       },
       sessions: state.sessions,

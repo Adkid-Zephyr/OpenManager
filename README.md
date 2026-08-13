@@ -46,13 +46,14 @@ OpenManager turns those into one short loop:
 
 1. Open a project and read its pulse.
 2. Review what the agent wants to remember.
-3. Click **Start progressing** to continue with the right context.
+3. Click **Continue** to resume with the right context.
 
 ## Product Boundary
 
 OpenManager deliberately owns:
 
-- project creation, switching, renaming, and deletion
+- project creation, switching, renaming, and recoverable archiving
+- either an existing code folder or a safe OpenManager-managed workspace
 - project pulse: outcome, next action, and blocker
 - lightweight project tasks
 - resumable work sessions
@@ -79,6 +80,8 @@ Open [http://127.0.0.1:3456/](http://127.0.0.1:3456/).
 
 OpenManager probes registered local adapters, recommends an installed runtime, and lets each project override it. Verified integration baselines include DeepSeek Harness `0.1.0-rc.6`, Hermes Agent `0.20.0`, and OpenClaw `2026.7.1-2`.
 
+For a new project, the main path asks only for a name, an intended outcome, and optionally an existing code folder. When DSH is installed it is preferred for new projects; provider and model controls stay collapsed under advanced settings.
+
 ## DeepSeek Harness plugin
 
 From a source checkout:
@@ -98,6 +101,15 @@ dsh web     # complete DSH agent UI: http://127.0.0.1:3080
 ```
 
 The bundle installs into both `web` and `headless` profiles. In DSH Web, read operations are immediate; persistent OpenManager writes ask for approval. Headless runs have no interactive approval answerer, so writes fail closed. See the [DSH integration guide](./docs/deepseek-harness.md).
+
+The in-app connection center checks the CLI, both profiles, the Cordis bundle, and DSH Web separately. It can install or repair the profile bundle when the CLI is present.
+
+## Portability And Recovery
+
+- **Memory transfer** previews another project's approved memory and focus, skips duplicates, and adds selected state to the review inbox. Unreviewed transfers can be undone.
+- **Project backup** exports a versioned `.openmanager.json` containing focus, tasks, sessions, and memory, but never credentials or source code. Conversation text may still be sensitive.
+- **Restore** previews and validates the bundle, then creates a separate project. Existing projects are never overwritten.
+- **Archive** moves managed project state into a local recovery area. It can be undone immediately or restored later from the backup panel. External code folders are never deleted.
 
 ## How Memory Works
 
@@ -157,6 +169,8 @@ Without an override, new installs use `~/.openmanager/workspace`. If an existing
 - Destructive project operations are confined to the managed projects directory.
 - Memory candidates are verified server-side before approval.
 - Project settings accept only registered harness IDs and reject likely API keys in model/provider fields.
+- Custom workspaces must be existing absolute directories.
+- Imports validate size, schema, and path-safe session IDs before an atomic commit.
 
 Do not expose the app with `HOST=0.0.0.0` unless you understand and accept the network risk. OpenManager is a single-user local tool and does not include multi-user authentication.
 

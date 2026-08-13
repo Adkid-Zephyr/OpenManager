@@ -12,6 +12,7 @@ import { projectRoutes } from './routes/projects.js';
 import { pulseRoutes } from './routes/pulse.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { systemRoutes } from './routes/system.js';
+import { integrationRoutes } from './routes/integrations.js';
 import { taskRoutes } from './routes/tasks.js';
 import { isIntegrationRoute, matchRoute, parseBody, parseQuery, sendJson } from './lib/router.js';
 
@@ -120,18 +121,27 @@ const routes = {
   ...taskRoutes,
   ...fileRoutes,
   ...openclawRoutes,
+  ...integrationRoutes,
   ...systemRoutes
 };
 
 const server = http.createServer(async (req, res) => {
   const isApiRequest = req.url?.startsWith('/api/');
   if (isApiRequest) {
+    const localUiOnlyRoute = req.url?.startsWith('/api/system/pick-directory')
+      || req.url?.startsWith('/api/integrations/dsh/install');
+    const serverIsLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(String(HOST).toLowerCase());
+    if (localUiOnlyRoute && !serverIsLoopback) {
+      sendJson(res, 403, { error: 'This local desktop action is disabled when OpenManager is exposed on the network' });
+      return;
+    }
     const corsAllowed = applyApiCors(req, res);
     if (!corsAllowed) {
       sendJson(res, 403, { error: 'Origin not allowed' });
       return;
     }
-    if (!req.headers.origin && isIntegrationRoute(req.url)) {
+    const needsLoopbackVerification = isIntegrationRoute(req.url) || localUiOnlyRoute;
+    if (!req.headers.origin && needsLoopbackVerification) {
       try {
         assertLoopbackRequest(req);
       } catch (error) {
@@ -193,9 +203,10 @@ const server = http.createServer(async (req, res) => {
       typeof result.content === 'string' &&
       result.mimeType
     ) {
+      const safeFilename = String(result.filename).replace(/["\\\r\n]/g, '_');
       res.writeHead(200, {
         'Content-Type': result.mimeType,
-        'Content-Disposition': `inline; filename="${result.filename}"`
+        'Content-Disposition': `inline; filename="${safeFilename}"`
       });
       res.end(Buffer.from(result.content, 'base64'));
       return;

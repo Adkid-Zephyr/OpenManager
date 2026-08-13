@@ -11,7 +11,7 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-symbol">OM</div>
-        <div><strong>OpenManager</strong><span>Continuity for AI agents</span></div>
+        <div><strong>OpenManager</strong><span>轻量 AI 项目工作台</span></div>
       </div>
 
       <div class="sidebar-heading"><span>项目</span><span id="projectCount">0</span></div>
@@ -21,7 +21,7 @@
       <div class="openclaw-card">
         <div class="sync-title"><span id="syncDot" class="sync-dot"></span><strong id="syncLabel">正在连接…</strong></div>
         <p id="syncMeta">检查记忆和会话能力</p>
-        <button onclick="syncHarnesses()">重新检查</button>
+        <button onclick="showConnectionCenter()">连接设置</button>
       </div>
     </aside>
 
@@ -29,8 +29,8 @@
       <section id="emptyState" class="welcome-state">
         <span class="eyebrow">PROJECT CONTINUITY</span>
         <h1>每次回来，<br>都知道从哪里继续。</h1>
-        <p>OpenManager 把不同 Agent 的执行收敛成清楚的项目焦点、连续会话和可控记忆。</p>
-        <button class="btn primary" onclick="showCreateProjectModal()">创建第一个项目</button>
+        <p>把目标、下一步、会话和记忆放在一起。换模型、换工具，也能从上次停下的地方继续。</p>
+        <div class="welcome-actions"><button class="btn primary" onclick="showCreateProjectModal()">创建第一个项目</button><button class="btn subtle" onclick="showMigrationCenter('backup')">从备份恢复</button></div>
       </section>
 
       <div id="workspace" hidden>
@@ -41,9 +41,9 @@
             <p id="projectDescription"></p>
           </div>
           <div class="header-buttons">
-            <button class="btn subtle" onclick="showProjectManager()">管理项目</button>
-            <button class="btn subtle" onclick="createSession()">新工作线程</button>
-            <button class="btn primary" onclick="startProject()">开始推进 →</button>
+            <button class="btn subtle" onclick="showProjectManager()">项目设置</button>
+            <button class="btn subtle" onclick="createSession()">新会话</button>
+            <button class="btn primary" onclick="startProject()">继续推进 →</button>
           </div>
         </header>
 
@@ -63,13 +63,10 @@
         <section id="dshWelcome" class="integration-card" hidden>
           <div class="integration-copy">
             <span class="eyebrow">DEEPSEEK HARNESS</span>
-            <h2>Agent 执行归 DSH，项目连续性归 OpenManager。</h2>
-            <p>OpenManager 会把当前项目焦点交给 DSH headless profile；安装 Cordis 插件后，DSH 还可以在用户确认后更新任务和提交记忆候选。</p>
+            <h2>这个项目正在使用 DeepSeek Harness。</h2>
+            <p>目标、下一步和你确认过的记忆会随每次推进一起带上。模型和工具仍在 DSH 中自由组合。</p>
           </div>
-          <div class="integration-actions">
-            <button class="btn primary" onclick="startProject()">用 DSH 开始推进</button>
-            <a href="/manual.html#deepseek-harness">查看安装与边界说明 ↗</a>
-          </div>
+          <div class="integration-actions"><button class="text-button" onclick="showConnectionCenter()">查看连接 →</button></div>
         </section>
 
         <div class="content-grid">
@@ -90,7 +87,7 @@
             <span class="eyebrow">MEMORY INBOX</span>
             <h2>Agent 想记住什么，由你决定。</h2>
             <p>对话中提取的决策、约束和偏好会先进入收件箱；确认后才写入项目长期记忆。</p>
-            <div><span id="memoryBadge" class="memory-badge">已整理</span><button class="text-button" onclick="showMemoryEditor()">编辑完整记忆</button></div>
+            <div><span id="memoryBadge" class="memory-badge">已整理</span><button class="text-button" onclick="showMigrationCenter('memory')">迁移记忆</button><button class="text-button" onclick="showMemoryEditor()">编辑完整记忆</button></div>
           </div>
           <div id="memoryCandidates" class="memory-candidates"></div>
         </section>
@@ -104,15 +101,36 @@
   </div>
 
   <div class="modal-overlay" id="createProjectModal">
-    <div class="modal">
-      <span class="eyebrow">NEW PROJECT</span><h2>建立一个长期工作边界</h2>
-      <label>项目名称<input id="newProjectName" placeholder="例如：OpenManager 产品重构"></label>
-      <label>本阶段目标<textarea id="newProjectDesc" rows="3" placeholder="你真正想交付的结果"></textarea></label>
-      <label>执行器<select id="newProjectHarness" onchange="syncHarnessFields('newProject')"><option value="auto">自动选择（推荐）</option><option value="deepseek-harness">DeepSeek Harness</option><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option><option value="codex">Codex CLI</option></select></label>
-      <label>Provider（可选）<input id="newProjectProvider" placeholder="例如 deepseek"></label>
-      <label>模型（可选）<input id="newProjectModel" placeholder="例如 deepseek-v4-pro"></label>
-      <p id="newProjectHarnessHelp">API key 留在执行器自己的本地配置中，OpenManager 不读取也不保存它。</p>
-      <div class="modal-actions"><button class="btn subtle" onclick="hideCreateProjectModal()">取消</button><button class="btn primary" onclick="createProject()">创建项目</button></div>
+    <div class="modal modal-scroll">
+      <span class="eyebrow">NEW PROJECT</span><h2>开始一个项目</h2>
+      <p class="modal-lead">先告诉 OpenManager 你要做什么。执行器、模型和凭据仍由各自工具安全管理。</p>
+      <label>项目名称<input id="newProjectName" autocomplete="off" placeholder="例如：个人知识库"></label>
+      <label>你想做成什么<textarea id="newProjectDesc" rows="3" placeholder="例如：做一个可以快速搜索和整理笔记的网页应用"></textarea></label>
+      <label>代码文件夹（可选）
+        <span class="folder-field"><input id="newProjectWorkspacePath" autocomplete="off" placeholder="已有代码就选择文件夹；从零开始可留空"><button type="button" onclick="pickWorkspace('newProject')">选择…</button></span>
+        <small>留空时，OpenManager 会创建一个安全的项目工作区。</small>
+      </label>
+      <details class="advanced-settings">
+        <summary><span>执行方式</span><small>已优先使用 DeepSeek Harness</small></summary>
+        <div class="advanced-body">
+          <label>执行器<select id="newProjectHarness" onchange="syncHarnessFields('newProject')"><option value="auto">自动选择</option><option value="deepseek-harness">DeepSeek Harness（推荐）</option><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option><option value="codex">Codex CLI</option></select></label>
+          <label>Provider（可选）<input id="newProjectProvider" placeholder="例如 deepseek"></label>
+          <label>模型（可选）<input id="newProjectModel" placeholder="例如 deepseek-v4-pro"></label>
+          <p id="newProjectHarnessHelp">API key 留在执行器自己的本地配置中，OpenManager 不读取也不保存它。</p>
+        </div>
+      </details>
+      <p id="newProjectStatus" class="form-status" role="status"></p>
+      <div class="modal-actions"><button class="btn subtle" onclick="hideCreateProjectModal()">取消</button><button id="createProjectButton" class="btn primary" onclick="createProject()">创建并进入</button></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="createSessionModal">
+    <div class="modal compact-modal">
+      <span class="eyebrow">NEW SESSION</span><h2>开始一段新工作</h2>
+      <p class="modal-lead">用结果来命名，回来时更容易找到。</p>
+      <label>会话名称<input id="newSessionName" autocomplete="off" placeholder="例如：完成登录页面"></label>
+      <p id="newSessionStatus" class="form-status" role="status"></p>
+      <div class="modal-actions"><button class="btn subtle" onclick="hideCreateSessionModal()">取消</button><button class="btn primary" onclick="confirmCreateSession()">开始</button></div>
     </div>
   </div>
 
@@ -125,17 +143,80 @@
     </div>
   </div>
 
-  <div class="modal-overlay" id="projectManagerModal">
-    <div class="modal">
-      <span class="eyebrow">PROJECT BASICS</span><h2>管理项目边界</h2>
-      <label>项目名称<input id="manageProjectName"></label>
-      <label>项目说明<textarea id="manageProjectDesc" rows="4"></textarea></label>
-      <label>执行器<select id="manageProjectHarness" onchange="syncHarnessFields('manageProject')"><option value="auto">自动选择（推荐）</option><option value="deepseek-harness">DeepSeek Harness</option><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option><option value="codex">Codex CLI</option></select></label>
-      <label>Provider（可选）<input id="manageProjectProvider" placeholder="例如 deepseek"></label>
-      <label>模型（可选）<input id="manageProjectModel" placeholder="例如 deepseek-v4-pro"></label>
-      <p id="manageProjectHarnessHelp">项目、会话和记忆属于 OpenManager；模型凭据与工具权限仍由所选执行器管理。</p>
-      <div class="modal-actions split-actions"><button class="btn danger" onclick="deleteCurrentProject()">删除项目</button><span></span><button class="btn subtle" onclick="hideProjectManager()">取消</button><button class="btn primary" onclick="saveProjectBasics()">保存</button></div>
+  <div class="modal-overlay" id="migrationCenterModal">
+    <div class="modal migration-modal modal-scroll">
+      <div class="modal-title-row"><div><span class="eyebrow">PORTABILITY</span><h2>迁移与备份</h2></div><button class="modal-close" onclick="hideMigrationCenter()" aria-label="关闭">×</button></div>
+      <nav class="modal-tabs" aria-label="迁移方式">
+        <button id="memoryTransferTab" onclick="showMigrationTab('memory')">迁移记忆</button>
+        <button id="backupTransferTab" onclick="showMigrationTab('backup')">项目备份</button>
+      </nav>
+
+      <section id="memoryTransferPane" class="migration-pane">
+        <p class="modal-lead">把另一个项目的目标和已确认记忆带进当前项目。它们会先进入收件箱，不会直接改写长期记忆。</p>
+        <label>来源项目<select id="memorySourceProject" onchange="previewMemoryTransfer()"></select></label>
+        <div id="memoryTransferPreview" class="transfer-preview"><span>选择一个项目查看可迁移内容。</span></div>
+        <p id="memoryTransferStatus" class="form-status" role="status"></p>
+        <div class="modal-actions"><button id="memoryTransferButton" class="btn primary" onclick="commitMemoryTransfer()" disabled>加入记忆收件箱</button></div>
+      </section>
+
+      <section id="backupTransferPane" class="migration-pane" hidden>
+        <div id="exportCurrentProject" class="portable-card">
+          <div><strong>备份当前项目</strong><span>包含焦点、任务、会话和记忆，不包含模型凭据或代码文件；会话原文仍可能含敏感内容。</span></div>
+          <button class="btn subtle" onclick="downloadProjectBackup()">下载备份</button>
+        </div>
+        <div class="portable-card import-card">
+          <div><strong>恢复项目备份</strong><span>先预览内容，再创建一个独立项目；不会覆盖现有项目。</span></div>
+          <label class="file-button">选择 .json 备份<input id="projectBackupFile" type="file" accept="application/json,.json" onchange="previewProjectBackup(event)"></label>
+        </div>
+        <div id="backupPreview" class="transfer-preview"><span>还没有选择备份文件。</span></div>
+        <label id="backupNameField" hidden>恢复后的项目名称<input id="backupProjectName" autocomplete="off" oninput="refreshBackupName()"></label>
+        <p id="backupStatus" class="form-status" role="status"></p>
+        <div class="modal-actions"><button id="restoreBackupButton" class="btn primary" onclick="restoreProjectBackup()" disabled>恢复为新项目</button></div>
+        <details id="archiveSection" class="archive-section"><summary>最近归档</summary><div id="archiveList" class="archive-list"></div></details>
+      </section>
     </div>
+  </div>
+
+  <div class="modal-overlay" id="connectionCenterModal">
+    <div class="modal connection-modal modal-scroll">
+      <div class="modal-title-row"><div><span class="eyebrow">CONNECTIONS</span><h2>连接与能力</h2></div><button class="modal-close" onclick="hideConnectionCenter()" aria-label="关闭">×</button></div>
+      <p class="modal-lead">项目数据始终留在 OpenManager。每个项目可以选择不同 Harness，DSH 插件只开放下面这些明确能力。</p>
+      <section id="dshConnectionCard" class="connection-hero"><span class="status-orbit"></span><div><strong id="dshConnectionTitle">正在检查 DeepSeek Harness…</strong><span id="dshConnectionMeta">检查 CLI、Web 和 Cordis 插件</span></div></section>
+      <div id="dshProfileGrid" class="profile-grid"></div>
+      <div class="capability-heading"><strong>DSH 可调用的能力</strong><span>写操作仍需你的确认</span></div>
+      <div id="dshCapabilityGrid" class="capability-grid"></div>
+      <details class="adapter-list"><summary>其他执行器</summary><div id="adapterStatusList"></div></details>
+      <p id="connectionStatus" class="form-status" role="status"></p>
+      <div class="connection-footer"><a href="/manual.html#deepseek-harness">连接说明 ↗</a><a id="dshWebLink" href="http://127.0.0.1:3080" target="_blank" rel="noreferrer" hidden>打开 DSH Web ↗</a><span></span><button class="btn subtle" onclick="loadConnectionStatus(true)">重新检查</button><button id="installDshButton" class="btn primary" onclick="installDshPlugin()">安装 / 修复插件</button></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="projectManagerModal">
+    <div class="modal modal-scroll">
+      <span class="eyebrow">PROJECT BASICS</span><h2>项目设置</h2>
+      <label>项目名称<input id="manageProjectName"></label>
+      <label>项目目标<textarea id="manageProjectDesc" rows="3"></textarea></label>
+      <label>代码文件夹
+        <span class="folder-field"><input id="manageProjectWorkspacePath" autocomplete="off" placeholder="由 OpenManager 管理"><button type="button" onclick="pickWorkspace('manageProject')">选择…</button></span>
+        <small>清空后会改用 OpenManager 管理的工作区，不会删除原代码。</small>
+      </label>
+      <details class="advanced-settings">
+        <summary><span>执行方式</span><small>更换 Harness 或模型</small></summary>
+        <div class="advanced-body">
+          <label>执行器<select id="manageProjectHarness" onchange="syncHarnessFields('manageProject')"><option value="auto">自动选择</option><option value="deepseek-harness">DeepSeek Harness（推荐）</option><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option><option value="codex">Codex CLI</option></select></label>
+          <label>Provider（可选）<input id="manageProjectProvider" placeholder="例如 deepseek"></label>
+          <label>模型（可选）<input id="manageProjectModel" placeholder="例如 deepseek-v4-pro"></label>
+          <p id="manageProjectHarnessHelp">项目、会话和记忆属于 OpenManager；模型凭据与工具权限仍由所选执行器管理。</p>
+        </div>
+      </details>
+      <p id="manageProjectStatus" class="form-status" role="status"></p>
+      <div class="settings-tools"><button class="text-button" onclick="hideProjectManager(); showMigrationCenter('backup')">迁移与备份 →</button></div>
+      <div class="modal-actions split-actions"><button class="btn danger" onclick="deleteCurrentProject()">归档项目</button><span></span><button class="btn subtle" onclick="hideProjectManager()">取消</button><button class="btn primary" onclick="saveProjectBasics()">保存</button></div>
+    </div>
+  </div>
+
+  <div id="recoveryBar" class="recovery-bar" hidden>
+    <span id="recoveryMessage"></span><button id="recoveryAction" onclick="performRecovery()">撤销</button><button class="quiet-icon" onclick="hideRecoveryBar()" aria-label="关闭">×</button>
   </div>
 
   <script type="module" src="/frontend/src/main.ts"></script>

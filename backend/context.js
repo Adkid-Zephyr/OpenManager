@@ -1,6 +1,6 @@
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises';
 import { existsSync, readFileSync } from 'fs';
-import { dirname, join, resolve } from 'path';
+import { dirname, join, resolve, sep } from 'path';
 import { homedir } from 'os';
 
 export const PORT = Number(process.env.PORT || 3456);
@@ -257,7 +257,15 @@ export async function readIndex() {
 }
 
 export async function writeIndex(index) {
-  await writeFile(INDEX_FILE, JSON.stringify(index, null, 2));
+  await ensureProjectsDir();
+  const temporaryPath = join(PROJECTS_DIR, `.projects-index.${process.pid}.${Date.now()}.tmp`);
+  try {
+    await writeFile(temporaryPath, JSON.stringify(index, null, 2));
+    await rename(temporaryPath, INDEX_FILE);
+  } catch (error) {
+    await rm(temporaryPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function getProjectOrThrow(name) {
@@ -281,6 +289,15 @@ export function assertManagedProjectPath(value) {
   const target = resolve(normalizeString(value));
   if (dirname(target) !== resolve(PROJECTS_DIR)) {
     throw new Error('项目路径超出 OpenManager 工作区，已拒绝操作');
+  }
+  return target;
+}
+
+export function resolveProjectChild(projectPath, relativePath = '') {
+  const root = assertManagedProjectPath(projectPath);
+  const target = resolve(root, normalizeString(relativePath));
+  if (target !== root && !target.startsWith(`${root}${sep}`)) {
+    throw new Error('目标路径超出当前项目目录');
   }
   return target;
 }

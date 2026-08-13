@@ -13,7 +13,7 @@ const baseUrl = `http://${host}:${port}`;
 const outputPath = join(rootDir, 'docs', 'screenshots', 'overview.png');
 const mobileOutputPath = join(tmpdir(), 'openmanager-mobile-qa.png');
 const workspaceDir = join(tmpdir(), 'openmanager-overview-shot');
-const projectName = 'OpenManager 0.3';
+const projectName = 'OpenManager 0.4';
 
 await rm(workspaceDir, { recursive: true, force: true });
 await mkdir(workspaceDir, { recursive: true });
@@ -58,9 +58,9 @@ async function seed() {
     nextAction: '邀请首批 DSH 用户完成真实项目试用',
     blocker: '还缺少不同规模项目的使用反馈'
   });
-  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '完成 0.3.0 发布说明' });
-  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '验证旧项目自动兼容' });
-  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '收集首批用户的记忆审核反馈' });
+  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '完成 0.4.0 发布说明' });
+  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '验证项目备份与归档恢复' });
+  await post(`/api/projects/${encodeURIComponent(projectName)}/tasks`, { description: '收集首批 DSH 用户反馈' });
   const first = await post(`/api/projects/${encodeURIComponent(projectName)}/sessions`, { sessionName: '产品方向收敛' });
   await post(`/api/projects/${encodeURIComponent(projectName)}/sessions/${first.sessionId}/entries`, {
     entry: { type: 'assistant', text: '决定主界面只保留项目焦点、行动、会话续接和可控记忆。', time: new Date(Date.now() - 1800000).toISOString() }

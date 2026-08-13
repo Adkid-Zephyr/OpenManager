@@ -19,7 +19,13 @@ export async function parseBody(req) {
   }
 
   const chunks = [];
+  let totalBytes = 0;
+  const maxBytes = 40 * 1024 * 1024;
   for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > maxBytes) {
+      throw new Error('请求内容超过 40 MB 限制');
+    }
     chunks.push(chunk);
   }
 

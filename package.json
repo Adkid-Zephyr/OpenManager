@@ -1,6 +1,6 @@
 {
   "name": "openmanager",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Harness-neutral project continuity and controlled memory for AI agents.",
   "type": "module",
   "private": false,

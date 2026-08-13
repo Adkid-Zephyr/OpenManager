@@ -13,7 +13,8 @@ It owns only:
 - lightweight tasks and recent sessions
 - controlled-memory inbox and shared-memory editor
 - one-click harness resume
-- registered harness readiness status
+- project backup, restore, archives, and previewable memory transfer
+- registered harness readiness plus the DSH connection/capability center
 
 The module uses the shared API client and direct DOM rendering. This is intentional: the core state is small, local, and easy to inspect without adding a frontend framework.
 

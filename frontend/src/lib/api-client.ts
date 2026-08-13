@@ -23,7 +23,17 @@ export function createClient(base = resolveBase()) {
 
   async function json(path: string, options: RequestInit = {}) {
     const response = await request(path, options);
-    return response.json();
+    const text = await response.text();
+    let payload;
+    try {
+      payload = text ? JSON.parse(text) : {};
+    } catch {
+      payload = { error: `服务返回了无法识别的内容（HTTP ${response.status}）` };
+    }
+    if (!response.ok && !payload.error) {
+      payload.error = `请求失败（HTTP ${response.status}）`;
+    }
+    return payload;
   }
 
   return {
@@ -41,6 +51,25 @@ export function createClient(base = resolveBase()) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         }),
+      importPreview: (payload: unknown) =>
+        json('/api/projects/import/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
+      importBundle: (payload: unknown) =>
+        json('/api/projects/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
+      archives: () => json('/api/projects/archive'),
+      restoreArchive: (archiveId: string, name?: string) =>
+        json(`/api/projects/archive/${encodeURIComponent(archiveId)}/restore`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name || null })
+        }),
       get: (name: string) => json(`/api/projects/${name}`),
       pulse: (name: string) => json(`/api/projects/${name}/pulse`),
       saveFocus: (name: string, payload: unknown) =>
@@ -54,6 +83,23 @@ export function createClient(base = resolveBase()) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
+        }),
+      previewMemoryTransfer: (name: string, sourceProject: string) =>
+        json(`/api/projects/${name}/memory/transfer/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceProject })
+        }),
+      transferMemory: (name: string, sourceProject: string) =>
+        json(`/api/projects/${name}/memory/transfer`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceProject })
+        }),
+      undoMemoryTransfer: (name: string, transferId: string) =>
+        json(`/api/projects/${name}/memory/transfer/${encodeURIComponent(transferId)}/undo`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
         }),
       switch: (name: string) =>
         json(`/api/projects/${name}/switch`, {
@@ -232,6 +278,26 @@ export function createClient(base = resolveBase()) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
+        })
+    },
+    system: {
+      pickDirectory: () =>
+        json('/api/system/pick-directory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        })
+    },
+    integrations: {
+      status: () => json('/api/integrations/status'),
+      refresh: () =>
+        json('/api/integrations/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        }),
+      installDsh: () =>
+        json('/api/integrations/dsh/install', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
         })
     },
     skills: {

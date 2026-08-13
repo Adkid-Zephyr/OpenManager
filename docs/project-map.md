@@ -34,9 +34,13 @@ backend/
 │   ├── memory-store.js         # raw/hot/facts/summary storage
 │   ├── harness-registry.js     # allowlisted runtime adapters and probes
 │   ├── project-pulse.js        # focus and controlled-memory rules
+│   ├── project-bundle.js       # validated portable backup format
+│   ├── memory-transfer.js      # previewable and undoable memory migration
+│   ├── workspace-path.js       # external code-folder validation
 │   └── project-template.js
 └── routes/
     ├── pulse.js                # focused aggregate API + review endpoint
+    ├── integrations.js         # DSH profiles, Cordis bundle, Web diagnostics
     ├── projects.js
     ├── sessions.js
     ├── tasks.js
@@ -56,7 +60,7 @@ flowchart LR
   A --> F["openclaw.js"]
   C --> F
   E -->|"approved shared.md"| F
-  F --> G["Hermes / OpenClaw / Codex"]
+  F --> G["DSH / Hermes / OpenClaw / Codex"]
 ```
 
 ## Build And Verification
