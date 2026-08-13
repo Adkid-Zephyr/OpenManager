@@ -1,8 +1,7 @@
+import { spawn } from 'child_process';
 import { existsSync, statSync } from 'fs';
 import { mkdir, open as openFile, readFile, writeFile } from 'fs/promises';
-import { exec, spawn } from 'child_process';
 import { basename, join } from 'path';
-import { promisify } from 'util';
 import { DEFAULT_AGENT_ID, DEFAULT_MODEL, HOME_DIR, RUNTIME_DEFAULTS, WORKSPACE_DIR } from '../context.js';
 import {
   appendSessionEntry,
@@ -17,8 +16,7 @@ import {
   buildProjectIdentityTemplate,
   PROJECT_BOOTSTRAP_MARKER
 } from '../lib/project-template.js';
-
-const execAsync = promisify(exec);
+import { filterAvailableModels, parseOpenClawLogLines, runCommand } from '../lib/openclaw-cli.js';
 
 const CONTEXT_LIMITS = {
   sharedFirstTurn: 600,
@@ -1363,34 +1361,9 @@ export const openclawRoutes = {
   'GET /api/openclaw/logs': async () => {
     try {
       const logPath = `/tmp/openclaw/openclaw-${new Date().toISOString().split('T')[0]}.log`;
-      const { stdout } = await execAsync(`tail -100 "${logPath}" 2>/dev/null || echo "日志文件不存在或为空"`, {
-        timeout: 5000
-      });
-
-      const logs = stdout
-        .split('\n')
-        .filter((line) => line.trim())
-        .map((line) => {
-          try {
-            const parsed = JSON.parse(line);
-            return {
-              time: parsed.time,
-              level: parsed._meta?.logLevelName || 'INFO',
-              message: parsed[0] || JSON.stringify(parsed),
-              raw: line
-            };
-          } catch {
-            return {
-              time: new Date().toISOString(),
-              level: 'INFO',
-              message: line,
-              raw: line
-            };
-          }
-        })
-        .reverse();
-
-      return { logs, logPath };
+      if (!existsSync(logPath)) return { logs: [], logPath };
+      const content = await readFile(logPath, 'utf8');
+      return { logs: parseOpenClawLogLines(content).slice(0, 100), logPath };
     } catch (error) {
       return { logs: [], error: error.message };
     }
@@ -1398,7 +1371,7 @@ export const openclawRoutes = {
 
   'GET /api/openclaw/agents': async () => {
     try {
-      const { stdout } = await execAsync('openclaw agents list --json', {
+      const { stdout } = await runCommand('openclaw', ['agents', 'list', '--json'], {
         timeout: 10000,
         env: { ...process.env, HOME: HOME_DIR }
       });
@@ -1418,14 +1391,12 @@ export const openclawRoutes = {
 
   'GET /api/openclaw/models': async () => {
     try {
-      const { stdout } = await execAsync('openclaw models list --json', {
+      const { stdout } = await runCommand('openclaw', ['models', 'list', '--json'], {
         timeout: 12000,
         env: { ...process.env, HOME: HOME_DIR }
       });
       const parsed = JSON.parse(stdout);
-      const models = Array.isArray(parsed.models)
-        ? parsed.models.filter((model) => model && model.available !== false && model.missing !== true)
-        : [];
+      const models = filterAvailableModels(parsed);
       const defaultModel = models.find((model) => Array.isArray(model.tags) && model.tags.includes('default')) || null;
 
       return {
@@ -1468,8 +1439,11 @@ ${assistantMessages.map((message) => `- ${message}`).join('\n')}
 3. 待办事项或后续步骤
 4. 重要技术细节`;
 
-      const cmd = `echo "${compressPrompt.replace(/"/g, '\\"')}" | openclaw --prompt -`;
-      const { stdout } = await execAsync(cmd, { timeout: 30000 });
+      const { stdout } = await runCommand('openclaw', ['--prompt', '-'], {
+        input: compressPrompt,
+        timeout: 30000,
+        env: { ...process.env, HOME: HOME_DIR }
+      });
 
       if (stdout && stdout.trim().length > 0) {
         return {

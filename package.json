@@ -16,7 +16,8 @@
     "screenshot:overview": "node scripts/capture-overview-screenshot.mjs",
     "sync:compat": "node scripts/sync-compat.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "test": "npm run build && npm run smoke && npm run regression",
+    "unit": "node scripts/unit.mjs",
+    "test": "npm run unit && npm run build && npm run smoke && npm run regression",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
@@ -31,8 +32,8 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "playwright": "^1.58.2",
+    "playwright": "^1.62.1",
     "typescript": "^5.9.3",
-    "vite": "^7.1.5"
+    "vite": "^8.2.1"
   }
 }

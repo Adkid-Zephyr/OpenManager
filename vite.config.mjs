@@ -7,8 +7,8 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        app: resolve(__dirname, 'frontend/index.html'),
-        manual: resolve(__dirname, 'frontend/manual.html')
+        app: resolve(import.meta.dirname, 'frontend/index.html'),
+        manual: resolve(import.meta.dirname, 'frontend/manual.html')
       }
     }
   }
