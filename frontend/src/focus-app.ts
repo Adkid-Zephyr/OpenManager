@@ -57,7 +57,7 @@ function renderTasks(tasks) {
 
 function renderSessions(sessions, currentSession) {
   $('sessionList').innerHTML = sessions.length ? sessions.slice(0, 8).map((session) => `
-    <button class="session-row ${session.id === currentSession ? 'active' : ''}" onclick="openConversation('${escapeHtml(session.id)}')">
+    <button class="session-row ${session.id === currentSession ? 'active' : ''}" onclick="openConversation(decodeURIComponent('${encodeURIComponent(session.id)}'))">
       <span><strong>${escapeHtml(session.name)}</strong><small>${formatDate(session.updatedAt || session.createdAt)}</small></span>
       <span>继续 →</span>
     </button>
