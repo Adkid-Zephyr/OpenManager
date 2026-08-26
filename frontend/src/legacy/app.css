@@ -175,6 +175,224 @@
       align-items: center;
     }
 
+    .dsh-status-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .dsh-status-dot,
+    .dsh-setup-row-dot {
+      display: inline-block;
+      flex: 0 0 auto;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #a8adb7;
+      box-shadow: 0 0 0 3px rgba(126, 135, 148, 0.12);
+    }
+
+    .dsh-status-dot.is-ready,
+    .dsh-setup-row-dot.is-ready {
+      background: #2d9b65;
+      box-shadow: 0 0 0 3px rgba(45, 155, 101, 0.12);
+    }
+
+    .dsh-status-dot.is-idle {
+      background: #d18a24;
+      box-shadow: 0 0 0 3px rgba(209, 138, 36, 0.13);
+    }
+
+    .dsh-status-dot.is-attention,
+    .dsh-setup-row-dot.is-attention {
+      background: #c45b52;
+      box-shadow: 0 0 0 3px rgba(196, 91, 82, 0.12);
+    }
+
+    .dsh-setup-modal {
+      max-width: 590px;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .dsh-setup-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 28px 30px 22px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .dsh-setup-kicker {
+      margin-bottom: 7px;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+
+    .dsh-setup-heading h2 {
+      margin: 0;
+      color: var(--ink);
+      font-size: 24px;
+    }
+
+    .dsh-setup-heading p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .dsh-setup-close {
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font: 400 25px/30px inherit;
+      cursor: pointer;
+    }
+
+    .dsh-setup-close:hover,
+    .dsh-setup-close:focus-visible {
+      background: rgba(126, 135, 148, 0.12);
+      color: var(--ink);
+      outline: none;
+    }
+
+    .dsh-setup-content {
+      padding: 24px 30px 28px;
+    }
+
+    .dsh-setup-status-list {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.54);
+    }
+
+    .dsh-setup-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 62px;
+      padding: 11px 14px;
+    }
+
+    .dsh-setup-row + .dsh-setup-row {
+      border-top: 1px solid var(--line);
+    }
+
+    .dsh-setup-row-copy {
+      display: flex;
+      min-width: 0;
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .dsh-setup-row-copy strong {
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .dsh-setup-row-copy span {
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.45;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dsh-setup-inline {
+      flex: 0 0 auto;
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--accent);
+      font: 600 11px/1.4 inherit;
+      cursor: pointer;
+    }
+
+    .dsh-setup-inline:hover,
+    .dsh-setup-inline:focus-visible {
+      background: rgba(35, 71, 211, 0.08);
+      outline: none;
+    }
+
+    .dsh-setup-inline:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .dsh-setup-note,
+    .dsh-setup-error,
+    .dsh-setup-path {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .dsh-setup-note {
+      background: rgba(238, 241, 244, 0.78);
+      color: var(--ink-soft);
+    }
+
+    .dsh-setup-note.is-warning,
+    .dsh-setup-error {
+      background: rgba(196, 91, 82, 0.09);
+      color: #9f3e37;
+    }
+
+    .dsh-setup-path {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(35, 71, 211, 0.06);
+      color: var(--ink-soft);
+    }
+
+    .dsh-setup-path strong {
+      flex: 0 0 auto;
+      color: var(--accent);
+    }
+
+    .dsh-setup-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 9px;
+      margin-top: 20px;
+    }
+
+    .dsh-setup-loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 150px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .dsh-setup-spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(35, 71, 211, 0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
     .checkbox-card {
       display: flex;
       gap: 12px;
@@ -246,6 +464,21 @@
       font-size: 12px;
       color: var(--muted);
       line-height: 1.6;
+    }
+
+    .muted-note-action {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font: 600 12px/1.6 inherit;
+      cursor: pointer;
+    }
+
+    .muted-note-action:hover,
+    .muted-note-action:focus-visible {
+      text-decoration: underline;
+      outline: none;
     }
 
     .badge {
@@ -352,6 +585,36 @@
       background: linear-gradient(180deg, rgba(35, 71, 211, 0.10), rgba(255,255,255,0.74));
       border-left: 3px solid var(--accent);
       box-shadow: inset 0 1px 0 rgba(255,255,255,0.72);
+    }
+
+    .session-runtime-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border: 1px solid rgba(35, 71, 211, 0.16);
+      border-radius: 999px;
+      background: rgba(35, 71, 211, 0.07);
+      color: #2347d3;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .session-open-dsh {
+      min-height: 30px;
+      padding: 6px 11px;
+      border: 1px solid rgba(35, 71, 211, 0.22);
+      background: rgba(35, 71, 211, 0.08);
+      color: #2347d3;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .session-open-dsh:hover {
+      border-color: rgba(35, 71, 211, 0.36);
+      background: rgba(35, 71, 211, 0.13);
     }
     
     .task-checkbox {
@@ -917,5 +1180,30 @@
       .header-actions {
         width: 100%;
         flex-wrap: wrap;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .dsh-setup-modal {
+        max-height: calc(100vh - 24px);
+        margin: 12px;
+        overflow-y: auto;
+        border-radius: 22px;
+      }
+
+      .dsh-setup-heading,
+      .dsh-setup-content {
+        padding-right: 20px;
+        padding-left: 20px;
+      }
+
+      .dsh-setup-path {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .dsh-setup-actions .btn {
+        flex: 1 1 auto;
       }
     }

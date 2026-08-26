@@ -1,0 +1,10 @@
+- insert:
+    - id: openmanager-service-provider
+      name: openmanager/integrations/deepseek-harness/provider.js
+      config:
+        baseUrl: !!js process.env.OPENMANAGER_URL ?? 'http://127.0.0.1:3456'
+        requestTimeoutMs: 15000
+    - id: openmanager-tools
+      name: openmanager/integrations/deepseek-harness/tools.js
+    - id: openmanager-client
+      name: openmanager

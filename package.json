@@ -1,22 +1,65 @@
 {
   "name": "openmanager",
   "version": "0.1.0",
-  "description": "Local project workspace manager built for OpenClaw.",
+  "description": "Local-first project workspace for OpenClaw and DeepSeek Harness.",
+  "homepage": "https://github.com/Adkid-Zephyr/OpenManager#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Adkid-Zephyr/OpenManager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Adkid-Zephyr/OpenManager/issues"
+  },
   "type": "module",
   "private": false,
   "bin": {
     "openmanager": "./cli.js"
   },
+  "exports": {
+    ".": "./integrations/deepseek-harness/client-host.js",
+    "./client": "./integrations/deepseek-harness/client.js",
+    "./*": "./*"
+  },
+  "files": [
+    "backend/",
+    "dist/",
+    "docs/*.md",
+    "integrations/",
+    "api.js",
+    "app.html",
+    "cli.js",
+    "manual.html",
+    "server.js",
+    "README.md",
+    "README.zh-CN.md",
+    "USER_GUIDE.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./integrations/deepseek-harness/cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime"
+      ],
+      "platform": "web"
+    }
+  },
   "scripts": {
     "build": "vite build && node scripts/sync-compat.mjs",
-    "start": "npm run build && node server.js",
+    "start": "node server.js",
+    "prepack": "npm run build",
     "dev": "node backend/server.js",
     "dev:frontend": "vite",
     "regression": "node scripts/regression.mjs",
+    "frontend:baseline": "node scripts/verify-frontend-baseline.mjs",
     "screenshot:overview": "node scripts/capture-overview-screenshot.mjs",
     "sync:compat": "node scripts/sync-compat.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "test": "npm run build && npm run smoke && npm run regression",
+    "package:smoke": "node scripts/package-smoke.mjs",
+    "unit": "node scripts/unit.mjs",
+    "test": "npm run frontend:baseline && npm run unit && npm run build && npm run smoke && npm run regression && npm run package:smoke",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
@@ -24,12 +67,18 @@
   },
   "keywords": [
     "openclaw",
+    "deepseek-harness",
+    "cordis",
     "workspace",
     "agent",
     "project-manager",
     "local-first"
   ],
   "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6",
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
   "devDependencies": {
     "playwright": "^1.58.2",
     "typescript": "^5.9.3",

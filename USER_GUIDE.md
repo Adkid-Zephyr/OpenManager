@@ -2,7 +2,7 @@
 
 ## 1. 设计目的
 
-OpenManager 的目标不是做一个普通的项目列表，而是做一个面向 OpenClaw 的项目工作台：
+OpenManager 的目标不是做一个普通的项目列表，也不再重复实现 Agent Chat，而是做一个可以连接 DeepSeek Harness、OpenClaw 与本地执行器的项目工作台：
 
 - 每个项目有自己的共享记忆、任务、上传文件和会话
 - 每个会话可以像一个持续工作的对话线程
@@ -11,7 +11,9 @@ OpenManager 的目标不是做一个普通的项目列表，而是做一个面�
 
 一句话理解：
 
-> 项目是工作空间边界，agent 是执行边界，会话是对话边界。
+> 项目是工作空间边界，执行器负责运行，会话是连续工作的入口。
+
+对于 DeepSeek Harness 项目，DSH 负责对话、工具、Trajectory、模型和子 Agent；OpenManager 负责项目、任务、精选记忆和跨会话迁移。
 
 ## 2. 核心结构
 
@@ -133,11 +135,13 @@ projects/<project>/
 
 ### 运行目录说明
 
-默认情况下，OpenManager 会把运行数据写到：
+默认情况下，新安装会把运行数据写到：
 
 ```text
-~/.openclaw/workspace
+~/.openmanager/workspace
 ```
+
+如果旧 OpenClaw workspace 已经包含 OpenManager 项目，则继续原地复用。
 
 如果你要把它放到别的位置，可以通过环境变量覆盖：
 
@@ -146,6 +150,22 @@ projects/<project>/
 - `OPENCLAW_HOME`
 
 ## 5. 项目设置与绑定方式
+
+### 使用 DeepSeek Harness 原生会话
+
+1. 点击页面右上角的 `DSH`，确认 CLI 与 OpenManager 插件就绪；未安装的插件可以在这里直接安装。
+2. 新建项目时选择 `DeepSeek Harness`，或在 `项目设置 → 对话引擎` 中切换。
+3. 创建会话后点击 `在 DSH 中继续 ↗`。DSH Web 未运行时会由 OpenManager 自动启动。
+
+右上角状态入口只有三行：DSH CLI、OpenManager 插件、DSH Web。它不会改变项目内容，也不会在 DSH 和 OpenManager 之间复制对话。需要手动排查时，可以从这里复制 `openmanager dsh doctor`。
+
+OpenManager 会为这个会话保存稳定的 DSH Session ID。首次进入时由 DSH 客户端插件创建或复用 Workspace 和 Session；再次进入时直接恢复同一个原生会话。完整消息只保存在 DSH 的 append-only 事件流中，OpenManager 不复制一份 Chat 记录。
+
+进入 DSH 后，`OM` 入口会显示当前项目的目标、下一步、阻塞、待办和待审记忆。你可以直接完成一条任务，或者对候选记忆选择“保留 / 忽略”。空白会话中入口位于输入工具栏，产生第一轮对话后自动移到标题栏且不会重复。它会每 30 秒以及浏览器重新获得焦点时自动同步；也可以手动刷新，或直接返回 OpenManager 的项目、任务与记忆页。普通 DSH 会话不会出现这个入口。
+
+OpenManager 会把目标、未完成任务和已确认记忆同步到项目 `AGENTS.md` 中的受控区块，DSH 会用自己的原生上下文注入读取它。标记区块之外的自定义说明不会被覆盖，待审或已忽略记忆不会进入模型上下文。面板显示 `✓ 已注入 DSH 上下文` 时表示两边状态一致。
+
+DSH 项目默认在当前 OpenManager 项目目录中运行。模型、权限和 Agent Preset 请直接在 DSH Web 中选择。
 
 ### 手动绑定
 

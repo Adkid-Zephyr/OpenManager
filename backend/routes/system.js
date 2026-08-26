@@ -1,11 +1,13 @@
 import { existsSync } from 'fs';
 import { readFile, writeFile } from 'fs/promises';
 import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { join } from 'path';
 import { promisify } from 'util';
 import { HOME_DIR } from '../context.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const OPENCLAW_CONFIG = join(HOME_DIR, '.openclaw', 'openclaw.json');
 
 function shellQuote(value) {
@@ -31,6 +33,40 @@ async function writeOpenClawConfig(config) {
   await writeFile(OPENCLAW_CONFIG, JSON.stringify(config, null, 2));
 }
 
+async function chooseDirectory() {
+  if (process.platform === 'darwin') {
+    const script = [
+      'try',
+      'set selectedFolder to choose folder with prompt "选择项目代码文件夹"',
+      'return POSIX path of selectedFolder',
+      'on error number -128',
+      'return ""',
+      'end try'
+    ].join('\n');
+    const { stdout } = await execFileAsync('/usr/bin/osascript', ['-e', script], { timeout: 300000 });
+    return stdout.trim().replace(/\/$/, '');
+  }
+
+  if (process.platform === 'win32') {
+    const script = [
+      'Add-Type -AssemblyName System.Windows.Forms;',
+      '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog;',
+      '$dialog.Description = "选择项目代码文件夹";',
+      'if ($dialog.ShowDialog() -eq "OK") { $dialog.SelectedPath }'
+    ].join(' ');
+    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-Command', script], { timeout: 300000 });
+    return stdout.trim();
+  }
+
+  try {
+    const { stdout } = await execFileAsync('zenity', ['--file-selection', '--directory', '--title=选择项目代码文件夹'], { timeout: 300000 });
+    return stdout.trim();
+  } catch (error) {
+    if ([1, 130].includes(error.code)) return '';
+    throw new Error('当前系统没有可用的文件夹选择器，请直接粘贴完整路径');
+  }
+}
+
 function parseJsonOutput(stdout, fallback = {}) {
   try {
     return JSON.parse(stdout);
@@ -40,6 +76,11 @@ function parseJsonOutput(stdout, fallback = {}) {
 }
 
 export const systemRoutes = {
+  'POST /api/system/pick-directory': async () => {
+    const path = await chooseDirectory();
+    return { success: Boolean(path), cancelled: !path, path: path || null };
+  },
+
   'GET /api/skills/list': async () => {
     try {
       const { stdout } = await runOpenClaw('openclaw skills list --json');

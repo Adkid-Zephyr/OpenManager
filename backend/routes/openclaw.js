@@ -1,9 +1,8 @@
+import { spawn } from 'child_process';
 import { existsSync, statSync } from 'fs';
 import { mkdir, open as openFile, readFile, writeFile } from 'fs/promises';
-import { exec, spawn } from 'child_process';
 import { basename, join } from 'path';
-import { promisify } from 'util';
-import { DEFAULT_AGENT_ID, DEFAULT_MODEL, HOME_DIR, RUNTIME_DEFAULTS, WORKSPACE_DIR } from '../context.js';
+import { DEFAULT_AGENT_ID, DEFAULT_MODEL, HOME_DIR, PORT, RUNTIME_DEFAULTS, WORKSPACE_DIR } from '../context.js';
 import {
   appendSessionEntry,
   getRecentSessionEntries,
@@ -17,8 +16,13 @@ import {
   buildProjectIdentityTemplate,
   PROJECT_BOOTSTRAP_MARKER
 } from '../lib/project-template.js';
-
-const execAsync = promisify(exec);
+import { filterAvailableModels, parseOpenClawLogLines, runCommand } from '../lib/openclaw-cli.js';
+import {
+  getHarnessDefinition,
+  listHarnesses,
+  normalizeHarnessConfig,
+  resolveHarness
+} from '../lib/harness-registry.js';
 
 const CONTEXT_LIMITS = {
   sharedFirstTurn: 600,
@@ -335,6 +339,7 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
 
   const projectPath = join(WORKSPACE_DIR, 'projects', projectName);
   const sharedPath = join(projectPath, 'memory', 'shared.md');
+  const configPath = join(projectPath, '.project.json');
   const recentEntries = await getRecentSessionEntries(projectPath, sessionId, 10);
   const priorEntries = stripCurrentUserEcho(recentEntries, currentMessage);
   const hasConversationHistory = priorEntries.some((entry) => ['user', 'assistant'].includes(entry.type));
@@ -344,8 +349,9 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
   const styleRepairTurn = isStyleRepairTurn(currentMessage);
   const capabilityCheckTurn = isCapabilityCheckTurn(currentMessage);
   const directActionTurn = isDirectActionTurn(currentMessage);
+  const resumeTurn = /继续推进项目|读取当前项目焦点和记忆/.test(currentMessage);
 
-  if (simpleTurn || identityTurn || presenceTurn || styleRepairTurn || capabilityCheckTurn || directActionTurn) {
+  if (simpleTurn || identityTurn || presenceTurn || styleRepairTurn || capabilityCheckTurn || (directActionTurn && !resumeTurn)) {
     return '';
   }
 
@@ -353,6 +359,23 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
     `项目：${projectName}`,
     `会话：${sessionId}`
   ];
+
+  if (existsSync(configPath)) {
+    try {
+      const config = JSON.parse(await readFile(configPath, 'utf-8'));
+      const focus = config.focus || {};
+      const focusLines = [
+        focus.outcome ? `- 本阶段结果：${focus.outcome}` : '',
+        focus.nextAction ? `- 唯一下一步：${focus.nextAction}` : '',
+        focus.blocker ? `- 当前阻碍：${focus.blocker}` : ''
+      ].filter(Boolean);
+      if (focusLines.length) {
+        sections.push(`项目焦点（优先于一般记忆）：\n${focusLines.join('\n')}`);
+      }
+    } catch {
+      // Project config is optional context; continue with memory if it is malformed.
+    }
+  }
 
   const rawSharedMemory = existsSync(sharedPath) ? await readFile(sharedPath, 'utf-8') : '';
   const sharedMemory = squeezeText(
@@ -394,12 +417,12 @@ async function buildProjectContextNote(projectName, sessionId, currentMessage) {
   return sections.length > 2 ? sections.join('\n\n') : '';
 }
 
-function buildFastPathChatResponse({ project, projectConfig, executionConfig, message }) {
+function buildFastPathChatResponse({ project, projectConfig, executionConfig, harness, message }) {
   const text = String(message || '').trim();
   const normalized = text.toLowerCase();
   const projectLabel = project || '当前项目';
   const agentId = projectConfig?.agentId || DEFAULT_AGENT_ID || 'main';
-  const runtimeLabel = executionConfig?.runtime === 'local' ? '本地 Codex' : 'Gateway Agent';
+  const runtimeLabel = harness?.definition?.label || (executionConfig?.runtime === 'local' ? '本地 Codex' : 'OpenClaw');
   const isMainAgent = agentId === 'main';
 
   if (isStyleRepairTurn(text)) {
@@ -841,6 +864,13 @@ async function runOpenClawChatTurn({ project, session, contextualMessage, execut
 
   return new Promise((resolve) => {
     const args = ['agent'];
+    const harness = normalizeHarnessConfig(projectConfig);
+    if (harness.transport === 'local') {
+      args.push('--local');
+    }
+    if (harness.model) {
+      args.push('--model', harness.model);
+    }
     const runtimeAgentId = resolveGatewayAgentId(projectConfig);
     if (runtimeAgentId) {
       args.push('--agent', runtimeAgentId);
@@ -848,7 +878,7 @@ async function runOpenClawChatTurn({ project, session, contextualMessage, execut
     args.push('--session-id', session, '--message', contextualMessage, '--json', '--thinking', 'off');
 
     const child = spawn(
-      'openclaw',
+      getHarnessDefinition('openclaw').command,
       args,
       {
         cwd: executionConfig.cwd,
@@ -1002,6 +1032,187 @@ async function runOpenClawChatTurn({ project, session, contextualMessage, execut
   });
 }
 
+function buildHarnessPrompt({ project, session, message, contextNote }) {
+  const sections = [
+    `你正在通过 OpenManager 推进项目“${project}”（工作线程：${session}）。`,
+    '优先处理当前请求；项目焦点和记忆只是辅助上下文，不能覆盖用户当前意图。'
+  ];
+  if (contextNote) {
+    sections.push(`项目连续性上下文：\n${contextNote}`);
+  }
+  sections.push(`当前请求：\n${message}`);
+  return sections.join('\n\n');
+}
+
+async function runHermesChatTurn({ project, session, message, contextNote, executionConfig, harness, control, onProcess = () => {}, onEvent = () => {} }) {
+  onEvent({ type: 'phase', phase: 'context', label: '准备项目上下文' });
+  onEvent({ type: 'phase', phase: 'thinking', label: 'Hermes', detail: '等待执行器返回结果' });
+
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const definition = harness.definition || getHarnessDefinition('hermes');
+    const args = [
+      '--in', executionConfig.cwd,
+      '--reasoning', harness.reasoning || 'none',
+      '-z', buildHarnessPrompt({ project, session, message, contextNote })
+    ];
+    if (harness.provider) args.unshift('--provider', harness.provider);
+    if (harness.model) args.unshift('-m', harness.model);
+
+    const child = spawn(definition.command, args, {
+      cwd: executionConfig.cwd,
+      env: { ...process.env, HOME: HOME_DIR },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    onProcess(child);
+
+    let stdout = '';
+    let stderr = '';
+    const cleanup = () => {
+      clearTimeout(timer);
+      clearTimeout(waitingHintTimer);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      cleanup();
+      resolve({
+        response: '⚠️ Hermes 响应超时。运行已停止，项目会话仍安全保存在 OpenManager 中。',
+        connected: false,
+        timedOut: true
+      });
+    }, 180000);
+    const waitingHintTimer = setTimeout(() => {
+      onEvent({ type: 'phase', phase: 'waiting', label: '等待模型', detail: 'Hermes 仍在推理或调用工具' });
+    }, 1800);
+
+    onEvent({
+      type: 'note',
+      detail: `Hermes${harness.model ? ` · ${harness.model}` : ''} · ${executionConfig.cwd}`
+    });
+    child.stdout.on('data', (data) => { stdout += data.toString(); });
+    child.stderr.on('data', (data) => { stderr += data.toString(); });
+    child.on('close', (code) => {
+      cleanup();
+      if (control?.cancelRequested) {
+        resolve({ response: '已停止当前运行。', connected: false, stopped: true });
+        return;
+      }
+      if (code !== 0) {
+        resolve({
+          response: `⚠️ Hermes 执行失败\n\n${stderr.trim() || `退出码 ${code}`}`,
+          connected: false,
+          error: stderr.trim() || `exit code ${code}`
+        });
+        return;
+      }
+      resolve({
+        response: stdout.trim() || 'Hermes 已完成（无文本输出）。',
+        connected: true,
+        meta: {
+          durationMs: Date.now() - startedAt,
+          agentMeta: {
+            provider: harness.provider || 'hermes',
+            model: harness.model || 'hermes-default',
+            harness: 'hermes'
+          }
+        },
+        toolCalls: []
+      });
+    });
+    child.on('error', (error) => {
+      cleanup();
+      resolve({
+        response: `⚠️ Hermes 启动失败\n\n${error.message}\n\n请运行 \`hermes --version\` 检查安装。`,
+        connected: false,
+        error: error.message
+      });
+    });
+  });
+}
+
+async function runDeepSeekHarnessChatTurn({ project, session, message, contextNote, executionConfig, harness, control, onProcess = () => {}, onEvent = () => {} }) {
+  onEvent({ type: 'phase', phase: 'context', label: '准备项目上下文' });
+  onEvent({ type: 'phase', phase: 'thinking', label: 'DeepSeek Harness', detail: '正在通过 headless profile 推进项目' });
+
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const definition = harness.definition || getHarnessDefinition('deepseek-harness');
+    const args = ['--profile', 'headless', buildHarnessPrompt({ project, session, message, contextNote })];
+    const child = spawn(definition.command, args, {
+      cwd: executionConfig.cwd,
+      env: {
+        ...process.env,
+        HOME: HOME_DIR,
+        OPENMANAGER_URL: process.env.OPENMANAGER_URL || `http://127.0.0.1:${PORT}`
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    onProcess(child);
+
+    let stdout = '';
+    let stderr = '';
+    const cleanup = () => {
+      clearTimeout(timer);
+      clearTimeout(waitingHintTimer);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      cleanup();
+      resolve({
+        response: '⚠️ DeepSeek Harness 响应超时。运行已停止，OpenManager 中已有的项目数据不受影响。',
+        connected: false,
+        timedOut: true
+      });
+    }, 10 * 60 * 1000);
+    const waitingHintTimer = setTimeout(() => {
+      onEvent({ type: 'phase', phase: 'waiting', label: '正在执行', detail: 'DeepSeek Harness 仍在推理或调用工具' });
+    }, 1800);
+
+    onEvent({
+      type: 'note',
+      detail: `DeepSeek Harness headless · 模型由 DSH 设置管理 · ${executionConfig.cwd}`
+    });
+    child.stdout.on('data', (data) => { stdout += data.toString(); });
+    child.stderr.on('data', (data) => { stderr += data.toString(); });
+    child.on('close', (code) => {
+      cleanup();
+      if (control?.cancelRequested) {
+        resolve({ response: '已停止当前 DeepSeek Harness 运行。', connected: false, stopped: true });
+        return;
+      }
+      if (code !== 0) {
+        resolve({
+          response: `⚠️ DeepSeek Harness 执行失败\n\n${stderr.trim() || stdout.trim() || `退出码 ${code}`}\n\n请先运行 \`dsh --profile headless "hello"\` 确认模型和凭据已配置。`,
+          connected: false,
+          error: stderr.trim() || stdout.trim() || `exit code ${code}`
+        });
+        return;
+      }
+      resolve({
+        response: stdout.trim() || 'DeepSeek Harness 已完成（无文本输出）。',
+        connected: true,
+        meta: {
+          durationMs: Date.now() - startedAt,
+          agentMeta: {
+            provider: 'deepseek-harness',
+            model: harness.model || 'dsh-profile-default',
+            harness: 'deepseek-harness'
+          }
+        },
+        toolCalls: []
+      });
+    });
+    child.on('error', (error) => {
+      cleanup();
+      resolve({
+        response: `⚠️ DeepSeek Harness 启动失败\n\n${error.message}\n\n请安装 dsh 命令，或设置 \`OPENMANAGER_DSH_BIN\` 为可执行文件路径。`,
+        connected: false,
+        error: error.message
+      });
+    });
+  });
+}
+
 async function runCodexChatTurn({ project, session, message, contextNote, executionConfig, projectConfig, control, onProcess = () => {}, onEvent = () => {} }) {
   onEvent({ type: 'phase', phase: 'context', label: '准备上下文' });
   onEvent({ type: 'phase', phase: 'thinking', label: 'thinking', detail: '等待本地执行器返回结果' });
@@ -1040,7 +1251,7 @@ async function runCodexChatTurn({ project, session, message, contextNote, execut
     args.push(codexPrompt);
 
     const child = spawn(
-      'codex',
+      getHarnessDefinition('codex').command,
       args,
       {
         cwd: LOCAL_CODEX_RUNNER_DIR,
@@ -1221,16 +1432,18 @@ async function runCodexChatTurn({ project, session, message, contextNote, execut
 async function runChatTurn({ project, session, message, control = { cancelRequested: false }, onProcess = () => {}, onEvent = () => {} }) {
   const projectConfig = await readProjectConfig(project);
   const executionConfig = resolveExecutionConfig(project, projectConfig);
+  const harness = await resolveHarness(projectConfig || {});
   await ensureProjectBootstrapFiles(project, projectConfig);
 
   console.log(
-    `[OpenClaw] Chat request: project=${project}, session=${session}, runtime=${executionConfig.runtime}, message=${message.substring(0, 50)}...`
+    `[OpenManager] Chat request: project=${project}, session=${session}, harness=${harness.id}, message=${message.substring(0, 50)}...`
   );
 
   const fastPathResult = buildFastPathChatResponse({
     project,
     projectConfig,
     executionConfig,
+    harness,
     message
   });
   if (fastPathResult) {
@@ -1239,7 +1452,7 @@ async function runChatTurn({ project, session, message, control = { cancelReques
     return fastPathResult;
   }
 
-  if (executionConfig.runtime === 'local') {
+  if (harness.id === 'codex') {
     const contextNote = await buildProjectContextNote(project, session, message);
     return runCodexChatTurn({
       project,
@@ -1254,10 +1467,41 @@ async function runChatTurn({ project, session, message, control = { cancelReques
     });
   }
 
+  if (harness.id === 'deepseek-harness') {
+    const contextNote = await buildProjectContextNote(project, session, message);
+    return runDeepSeekHarnessChatTurn({
+      project,
+      session,
+      message,
+      contextNote,
+      executionConfig,
+      harness,
+      control,
+      onProcess,
+      onEvent
+    });
+  }
+
+  if (harness.id === 'hermes') {
+    const contextNote = await buildProjectContextNote(project, session, message);
+    return runHermesChatTurn({
+      project,
+      session,
+      message,
+      contextNote,
+      executionConfig,
+      harness,
+      control,
+      onProcess,
+      onEvent
+    });
+  }
+
+  const contextNote = await buildProjectContextNote(project, session, message);
   return runOpenClawChatTurn({
     project,
     session,
-    contextualMessage: message,
+    contextualMessage: buildHarnessPrompt({ project, session, message, contextNote }),
     executionConfig,
     projectConfig,
     control,
@@ -1267,6 +1511,54 @@ async function runChatTurn({ project, session, message, control = { cancelReques
 }
 
 export const openclawRoutes = {
+  'GET /api/openclaw/sync': async () => {
+    try {
+      const [versionResult, memoryResult, sessionsResult] = await Promise.all([
+        runCommand('openclaw', ['--version'], {
+          timeout: 8000,
+          env: { ...process.env, HOME: HOME_DIR }
+        }),
+        runCommand('openclaw', ['memory', 'status', '--json'], {
+          timeout: 15000,
+          env: { ...process.env, HOME: HOME_DIR }
+        }).catch((error) => ({ error })),
+        runCommand('openclaw', ['sessions', '--all-agents', '--limit', '25', '--json'], {
+          timeout: 15000,
+          env: { ...process.env, HOME: HOME_DIR }
+        }).catch((error) => ({ error }))
+      ]);
+      const parse = (result, fallback) => {
+        if (result?.error) return fallback;
+        try { return JSON.parse(result.stdout); } catch { return fallback; }
+      };
+      const memory = parse(memoryResult, null);
+      const sessions = parse(sessionsResult, null);
+      return {
+        connected: true,
+        version: versionResult.stdout.trim(),
+        checkedAt: new Date().toISOString(),
+        memory: {
+          available: Boolean(memory),
+          status: memory,
+          error: memoryResult?.error?.message || null
+        },
+        sessions: {
+          available: Boolean(sessions),
+          count: sessions?.count ?? sessions?.sessions?.length ?? 0,
+          hasMore: Boolean(sessions?.hasMore),
+          error: sessionsResult?.error?.message || null
+        }
+      };
+    } catch (error) {
+      return {
+        connected: false,
+        version: null,
+        checkedAt: new Date().toISOString(),
+        error: error.message
+      };
+    }
+  },
+
   'POST /api/openclaw/chat/start': async (body) => {
     const { project, session, message } = body;
     pruneChatRuns();
@@ -1291,7 +1583,7 @@ export const openclawRoutes = {
       })
       .catch(async (error) => {
         const result = {
-          response: `⚠️ OpenClaw 执行失败\n\n${error.message}`,
+          response: `⚠️ 执行器运行失败\n\n${error.message}`,
           connected: false,
           error: error.message
         };
@@ -1363,34 +1655,9 @@ export const openclawRoutes = {
   'GET /api/openclaw/logs': async () => {
     try {
       const logPath = `/tmp/openclaw/openclaw-${new Date().toISOString().split('T')[0]}.log`;
-      const { stdout } = await execAsync(`tail -100 "${logPath}" 2>/dev/null || echo "日志文件不存在或为空"`, {
-        timeout: 5000
-      });
-
-      const logs = stdout
-        .split('\n')
-        .filter((line) => line.trim())
-        .map((line) => {
-          try {
-            const parsed = JSON.parse(line);
-            return {
-              time: parsed.time,
-              level: parsed._meta?.logLevelName || 'INFO',
-              message: parsed[0] || JSON.stringify(parsed),
-              raw: line
-            };
-          } catch {
-            return {
-              time: new Date().toISOString(),
-              level: 'INFO',
-              message: line,
-              raw: line
-            };
-          }
-        })
-        .reverse();
-
-      return { logs, logPath };
+      if (!existsSync(logPath)) return { logs: [], logPath };
+      const content = await readFile(logPath, 'utf8');
+      return { logs: parseOpenClawLogLines(content).slice(0, 100), logPath };
     } catch (error) {
       return { logs: [], error: error.message };
     }
@@ -1398,7 +1665,7 @@ export const openclawRoutes = {
 
   'GET /api/openclaw/agents': async () => {
     try {
-      const { stdout } = await execAsync('openclaw agents list --json', {
+      const { stdout } = await runCommand('openclaw', ['agents', 'list', '--json'], {
         timeout: 10000,
         env: { ...process.env, HOME: HOME_DIR }
       });
@@ -1418,14 +1685,12 @@ export const openclawRoutes = {
 
   'GET /api/openclaw/models': async () => {
     try {
-      const { stdout } = await execAsync('openclaw models list --json', {
+      const { stdout } = await runCommand('openclaw', ['models', 'list', '--json'], {
         timeout: 12000,
         env: { ...process.env, HOME: HOME_DIR }
       });
       const parsed = JSON.parse(stdout);
-      const models = Array.isArray(parsed.models)
-        ? parsed.models.filter((model) => model && model.available !== false && model.missing !== true)
-        : [];
+      const models = filterAvailableModels(parsed);
       const defaultModel = models.find((model) => Array.isArray(model.tags) && model.tags.includes('default')) || null;
 
       return {
@@ -1468,8 +1733,11 @@ ${assistantMessages.map((message) => `- ${message}`).join('\n')}
 3. 待办事项或后续步骤
 4. 重要技术细节`;
 
-      const cmd = `echo "${compressPrompt.replace(/"/g, '\\"')}" | openclaw --prompt -`;
-      const { stdout } = await execAsync(cmd, { timeout: 30000 });
+      const { stdout } = await runCommand('openclaw', ['--prompt', '-'], {
+        input: compressPrompt,
+        timeout: 30000,
+        env: { ...process.env, HOME: HOME_DIR }
+      });
 
       if (stdout && stdout.trim().length > 0) {
         return {
@@ -1509,3 +1777,11 @@ ${assistantMessages.slice(-5).map((message) => `- ${message}`).join('\n')}
     };
   }
 };
+
+openclawRoutes['GET /api/harnesses'] = async () => listHarnesses();
+openclawRoutes['GET /api/harnesses/sync'] = async () => listHarnesses({ refresh: true });
+openclawRoutes['POST /api/harnesses/chat/start'] = openclawRoutes['POST /api/openclaw/chat/start'];
+openclawRoutes['GET /api/harnesses/chat/session/:sessionId'] = openclawRoutes['GET /api/openclaw/chat/session/:sessionId'];
+openclawRoutes['GET /api/harnesses/chat/runs/:runId'] = openclawRoutes['GET /api/openclaw/chat/runs/:runId'];
+openclawRoutes['POST /api/harnesses/chat/runs/:runId/stop'] = openclawRoutes['POST /api/openclaw/chat/runs/:runId/stop'];
+openclawRoutes['POST /api/harnesses/chat'] = openclawRoutes['POST /api/openclaw/chat'];

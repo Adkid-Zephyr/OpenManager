@@ -7,6 +7,7 @@ export function createConversationFlowController({
   sessionActiveRunIds,
   selectedFiles,
   getCurrentProject,
+  getCurrentProjectDetails,
   switchSession,
   bindConversationComposer,
   clearFile,
@@ -30,9 +31,26 @@ export function createConversationFlowController({
   resizeComposer,
   pushComposerHistory,
   uploadFile,
-  showToast
+  showToast,
+  showDshSetupModal
 }) {
   async function openConversation(sessionId) {
+    const project = getCurrentProject();
+    const harnessId = getCurrentProjectDetails()?.config?.harness?.id;
+    if (harnessId === 'deepseek-harness') {
+      try {
+        await switchSession(sessionId);
+        showToast('正在连接 DeepSeek Harness…');
+        const result = await api.integrations.openDshSession(project, sessionId);
+        if (result.error) throw new Error(result.error);
+        showToast('已交给 DSH 原生会话');
+        window.location.assign(result.launchUrl);
+      } catch (error) {
+        showDshSetupModal({ error: `无法打开 DSH 会话：${error.message}` });
+      }
+      return;
+    }
+
     await switchSession(sessionId);
 
     let sessionName = sessionId;

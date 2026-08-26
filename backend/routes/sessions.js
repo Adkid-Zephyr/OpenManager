@@ -2,6 +2,7 @@ import { existsSync } from 'fs';
 import { readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { getProjectOrThrow } from '../context.js';
+import { syncProjectContextSafe } from '../lib/project-context.js';
 import {
   appendSessionEntry,
   createSessionStore,
@@ -141,6 +142,6 @@ export const sessionRoutes = {
     const memoryPath = join(project.path, 'memory', 'shared.md');
 
     await writeFile(memoryPath, content);
-    return { success: true };
+    return { success: true, context: await syncProjectContextSafe(project) };
   }
 };

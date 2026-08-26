@@ -158,9 +158,10 @@ export function createProjectDashboardController({
     document.getElementById('sharedMemory').textContent = content || '暂无内容';
   }
 
-  function renderSessions(sessions, currentSession) {
+  function renderSessions(sessions, currentSession, projectData = null) {
     const list = document.getElementById('sessionList');
     const currentSessionLabel = document.getElementById('currentSessionLabel');
+    const isDsh = projectData?.config?.harness?.id === 'deepseek-harness';
 
     if (sessions.length === 0) {
       list.innerHTML = `
@@ -186,6 +187,7 @@ export function createProjectDashboardController({
               <div>
                 <div style="display: flex; align-items: center; gap: 6px;">
                   <span style="font-weight: 500;">${session.name}</span>
+                  ${isDsh ? '<span class="session-runtime-badge">DSH 原生</span>' : ''}
                   <button class="btn-icon btn-secondary" onclick="event.stopPropagation(); renameSession('${session.id}')" title="重命名" style="width: 24px; height: 24px; font-size: 12px;">✏️</button>
                 </div>
                 <div style="font-size: 11px; color: #999;">${session.id}</div>
@@ -194,7 +196,9 @@ export function createProjectDashboardController({
           </div>
           <div style="display: flex; gap: 6px;">
             ${!isActive ? `<button class="btn-icon btn-success" onclick="switchSession('${session.id}')" title="切换">✓</button>` : ''}
-            <button class="btn-icon btn-primary" onclick="openConversation('${session.id}')" title="打开对话" style="background: linear-gradient(180deg, #2a4fe0 0%, #2347d3 100%); color: white;">💬</button>
+            ${isDsh
+              ? `<button class="btn session-open-dsh" onclick="openConversation('${session.id}')" title="使用 DSH 原生对话、工具与 Trajectory">在 DSH 中继续&nbsp; ↗</button>`
+              : `<button class="btn-icon btn-primary" onclick="openConversation('${session.id}')" title="打开对话" style="background: linear-gradient(180deg, #2a4fe0 0%, #2347d3 100%); color: white;">💬</button>`}
             <button class="btn-icon btn-danger" onclick="deleteSession('${session.id}')" title="删除">🗑️</button>
           </div>
         </li>
@@ -277,14 +281,27 @@ export function createProjectDashboardController({
     document.getElementById('infoDesc').textContent = project.description || '无描述';
     document.getElementById('infoCreatedAt').textContent = new Date(project.createdAt).toLocaleString('zh-CN');
     document.getElementById('infoPath').textContent = project.path;
-    document.getElementById('infoAgent').textContent = project.config?.agentId || '未绑定（使用默认 main）';
+    const harnessId = project.config?.harness?.id || 'auto';
+    const harnessLabels = {
+      'deepseek-harness': 'DeepSeek Harness',
+      openclaw: 'OpenClaw',
+      codex: 'Codex CLI',
+      hermes: 'Hermes Agent',
+      auto: '自动选择'
+    };
+    document.getElementById('infoHarness').textContent = harnessLabels[harnessId] || harnessId;
+    document.getElementById('infoAgent').textContent = harnessId === 'deepseek-harness'
+      ? '由 DSH Session 管理'
+      : (project.config?.agentId || '未绑定（使用默认 main）');
     const workspaceMode = project.config?.workspaceMode || (project.config?.workspacePath ? 'custom' : 'main');
     document.getElementById('infoWorkspace').textContent = workspaceMode === 'project'
       ? '当前项目目录'
       : workspaceMode === 'custom'
         ? (project.config?.workspacePath || '自定义目录')
         : '主工作区';
-    document.getElementById('infoModel').textContent = project.config?.runtime === 'local'
+    document.getElementById('infoModel').textContent = harnessId === 'deepseek-harness'
+      ? '在 DSH 中选择'
+      : project.config?.runtime === 'local'
       ? '本地 Codex'
       : (project.config?.model || runtimeDefaults.defaultModel || '未指定（跟随 OpenClaw 当前默认）');
   }
@@ -301,11 +318,11 @@ export function createProjectDashboardController({
         api.projects.get(currentProject)
       ]);
 
-      renderSessions(sessionsData.sessions || [], sessionsData.currentSession);
+      setCurrentProjectDetails(projectData);
+      renderSessions(sessionsData.sessions || [], sessionsData.currentSession, projectData);
       renderTasks(tasksData.tasks || []);
       updateStats(sessionsData.sessions || [], tasksData.tasks || []);
       renderMemory(memoryData.content || '');
-      setCurrentProjectDetails(projectData);
       renderProjectInfo(projectData);
     } catch (error) {
       console.error('加载项目详情失败:', error);

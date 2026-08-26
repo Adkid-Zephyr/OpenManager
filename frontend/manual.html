@@ -337,7 +337,7 @@
       <section class="card hero-main">
         <div class="pill">OpenManager Handbook</div>
         <h1>本地项目工作台<br>使用手册</h1>
-        <p>OpenManager 是为 OpenClaw 设计的本地项目工作台。它把“项目、会话、记忆、任务、文件、agent 绑定”放进同一个持续使用的容器里，重点解决两件事：多线并行时别串线，和长期工作时别忘事。</p>
+        <p>OpenManager 是面向 Agent Harness 的本地项目工作台。它把“项目、会话、记忆、任务和文件”放进同一个持续使用的容器：DeepSeek Harness 负责原生对话与执行，OpenManager 负责项目连续性。</p>
       </section>
       <aside class="card hero-side">
         <div class="mini">
@@ -346,7 +346,7 @@
         </div>
         <div class="mini">
           <strong>运行方式</strong>
-          <p>前端静态页面 + 本地 Node API + OpenClaw CLI / Gateway。</p>
+          <p>前端静态页面 + 本地 Node API + DSH / OpenClaw / 本地执行器。</p>
         </div>
         <div class="mini">
           <strong>核心价值</strong>
@@ -361,6 +361,7 @@
         <a href="#intro">1. 这是什么</a>
         <a href="#scenarios">2. 适合什么场景</a>
         <a href="#quickstart">3. 快速开始</a>
+        <a href="#dsh">3A. 使用 DSH 原生对话</a>
         <a href="#parallel">4. 多线并行怎么用</a>
         <a href="#memory">5. 记忆系统怎么用</a>
         <a href="#structure">6. 产品结构图</a>
@@ -371,7 +372,7 @@
       <main class="content">
         <section class="card" id="intro">
           <h2>1. 这是什么</h2>
-          <p>OpenManager 不是一个泛泛的“项目列表”，而是一个面向 OpenClaw 的本地项目工作台。你可以把它理解成：一个项目就是一个长期上下文容器，一个会话就是项目里的单条工作线程，一个 agent 则是这个项目的执行边界。</p>
+          <p>OpenManager 不是一个泛泛的“项目列表”，而是一个面向 Agent Harness 的本地项目工作台。你可以把它理解成：一个项目就是一个长期上下文容器，一个会话就是项目里的单条工作线程，DeepSeek Harness、OpenClaw 或本地 CLI 则是可替换的执行边界。</p>
           <div class="mini-grid">
             <div class="mini">
               <strong>项目 = 长期工作容器</strong>
@@ -437,6 +438,33 @@
               <strong>正式项目怎么用</strong>
               <p>给项目绑定自己的 agent、workspace 和模型，让每个项目成为独立工作环境。</p>
             </div>
+          </div>
+        </section>
+
+        <section class="card" id="dsh">
+          <h2>3A. 使用 DSH 原生对话</h2>
+          <p>如果项目选择 DeepSeek Harness，OpenManager 不会再实现一套聊天窗口。点击会话的「在 DSH 中继续 ↗」后，会直接进入 DSH 原生 Web；DSH Web 尚未运行时会自动启动。</p>
+          <div class="diagram-grid">
+            <div class="diagram-card">
+              <h3>第一次连接</h3>
+              <div class="diagram-flow">
+                <div class="diagram-node"><strong>1. 打开页头 DSH 状态</strong><span>分别确认 CLI、OpenManager 插件与 DSH Web。</span></div>
+                <div class="diagram-node"><strong>2. 安装缺失插件</strong><span>普通使用不必记终端命令；状态入口可直接安装与启动。</span></div>
+                <div class="diagram-node"><strong>3. 进入项目会话</strong><span>同一 OpenManager 会话会稳定恢复同一个 DSH Session。</span></div>
+              </div>
+            </div>
+            <div class="diagram-card">
+              <h3>两边如何分工</h3>
+              <div class="diagram-flow">
+                <div class="diagram-node"><strong>OpenManager</strong><span>项目焦点、任务、已审核记忆、跨会话迁移。</span></div>
+                <div class="diagram-node"><strong>DeepSeek Harness</strong><span>对话、模型、工具、权限、Trajectory 与子 Agent。</span></div>
+                <div class="diagram-node"><strong>AGENTS.md 胶囊</strong><span>只把目标、未完成任务和已确认记忆注入 DSH 原生上下文。</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="callout">
+            <strong>不会复制聊天</strong>
+            完整消息只保存在 DSH 的 append-only 事件流。DSH 内的 OM 面板只读取项目状态，并提供明确的任务完成与记忆审核操作。
           </div>
         </section>
 

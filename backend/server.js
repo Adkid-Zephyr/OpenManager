@@ -5,14 +5,16 @@ import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { extname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { HOST, PORT, PROJECTS_DIR } from './context.js';
+import { HOST, PORT, PROJECTS_DIR, assertLoopbackRequest } from './context.js';
 import { fileRoutes } from './routes/files.js';
 import { openclawRoutes } from './routes/openclaw.js';
 import { projectRoutes } from './routes/projects.js';
+import { pulseRoutes } from './routes/pulse.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { systemRoutes } from './routes/system.js';
+import { integrationRoutes, stopManagedDshWeb } from './routes/integrations.js';
 import { taskRoutes } from './routes/tasks.js';
-import { matchRoute, parseBody, parseQuery, sendJson } from './lib/router.js';
+import { isIntegrationRoute, matchRoute, parseBody, parseQuery, sendJson } from './lib/router.js';
 
 const APP_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST_ROOT = resolve(APP_ROOT, 'dist');
@@ -32,6 +34,16 @@ const ALLOWED_API_ORIGINS = new Set([
   `http://${HOST}:${PORT}`,
   `http://127.0.0.1:${PORT}`,
   `http://localhost:${PORT}`,
+  ...(() => {
+    try {
+      const configured = new URL(process.env.OPENMANAGER_DSH_WEB_URL || 'http://127.0.0.1:3080');
+      return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(configured.hostname)
+        ? [configured.origin]
+        : [];
+    } catch {
+      return [];
+    }
+  })(),
   ...String(process.env.OPENMANAGER_ALLOWED_ORIGINS || '')
     .split(',')
     .map((value) => value.trim())
@@ -67,6 +79,12 @@ function resolveStaticFile(reqUrl) {
       'frontend/manual.html',
       'dist/manual.html',
       'manual.html'
+    ];
+  } else if (pathname === '/classic.html') {
+    relativePaths = [
+      'dist/frontend/classic.html',
+      'frontend/classic.html',
+      'app.html'
     ];
   } else {
     const relativePath = pathname.replace(/^\/+/, '');
@@ -108,20 +126,39 @@ function applyApiCors(req, res) {
 
 const routes = {
   ...projectRoutes,
+  ...pulseRoutes,
   ...sessionRoutes,
   ...taskRoutes,
   ...fileRoutes,
   ...openclawRoutes,
+  ...integrationRoutes,
   ...systemRoutes
 };
 
 const server = http.createServer(async (req, res) => {
   const isApiRequest = req.url?.startsWith('/api/');
   if (isApiRequest) {
+    const localUiOnlyRoute = req.url?.startsWith('/api/system/pick-directory')
+      || req.url?.startsWith('/api/integrations/dsh/install')
+      || req.url?.startsWith('/api/integrations/dsh/start');
+    const serverIsLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(String(HOST).toLowerCase());
+    if (localUiOnlyRoute && !serverIsLoopback) {
+      sendJson(res, 403, { error: 'This local desktop action is disabled when OpenManager is exposed on the network' });
+      return;
+    }
     const corsAllowed = applyApiCors(req, res);
     if (!corsAllowed) {
       sendJson(res, 403, { error: 'Origin not allowed' });
       return;
+    }
+    const needsLoopbackVerification = isIntegrationRoute(req.url) || localUiOnlyRoute;
+    if (!req.headers.origin && needsLoopbackVerification) {
+      try {
+        assertLoopbackRequest(req);
+      } catch (error) {
+        sendJson(res, 403, { error: error.message });
+        return;
+      }
     }
   }
 
@@ -177,9 +214,10 @@ const server = http.createServer(async (req, res) => {
       typeof result.content === 'string' &&
       result.mimeType
     ) {
+      const safeFilename = String(result.filename).replace(/["\\\r\n]/g, '_');
       res.writeHead(200, {
         'Content-Type': result.mimeType,
-        'Content-Disposition': `inline; filename="${result.filename}"`
+        'Content-Disposition': `inline; filename="${safeFilename}"`
       });
       res.end(Buffer.from(result.content, 'base64'));
       return;
@@ -199,3 +237,15 @@ server.listen(PORT, HOST, () => {
   console.log(`📘 Manual: http://${HOST}:${PORT}/manual.html`);
   console.log('\n按 Ctrl+C 停止服务器\n');
 });
+
+let shuttingDown = false;
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  stopManagedDshWeb();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2500).unref();
+}
+
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);

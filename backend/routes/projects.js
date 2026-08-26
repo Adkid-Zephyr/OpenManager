@@ -1,16 +1,31 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
-import { join } from 'path';
-import { exec } from 'child_process';
+import { join, resolve } from 'path';
+import { randomUUID } from 'crypto';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import {
   resolveOpenClawModel,
   PROJECTS_DIR,
+  WORKSPACE_DIR,
+  assertManagedProjectPath,
   getProjectOrThrow,
   readIndex,
+  validateProjectName,
   writeIndex
 } from '../context.js';
-import { countSessions } from '../lib/memory-store.js';
+import {
+  countSessions,
+  createSessionStore,
+  listSessions,
+  readSessionEntries,
+  writeSessionEntries
+} from '../lib/memory-store.js';
+import { normalizeHarnessConfig, validateHarnessConfig } from '../lib/harness-registry.js';
+import { BUNDLE_FORMAT, projectBundleSummary, validateProjectBundle } from '../lib/project-bundle.js';
+import { memoryCandidateId } from '../lib/project-pulse.js';
+import { normalizeWorkspacePath } from '../lib/workspace-path.js';
+import { syncProjectContextSafe } from '../lib/project-context.js';
 import {
   DEFAULT_MODEL,
   buildDefaultProjectDescription,
@@ -21,10 +36,153 @@ import {
   PROJECT_BOOTSTRAP_MARKER
 } from '../lib/project-template.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+const ARCHIVE_DIR = join(WORKSPACE_DIR, 'archive');
+
+async function readJson(path, fallback) {
+  if (!existsSync(path)) return fallback;
+  try {
+    return JSON.parse(await readFile(path, 'utf-8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function portableCandidate(candidate, fallbackName) {
+  return {
+    type: candidate.type || 'context',
+    text: candidate.text || '',
+    sourceSession: candidate.sourceSession || 'portable-backup',
+    sourceName: candidate.sourceName || fallbackName,
+    sourceTime: candidate.sourceTime || null
+  };
+}
+
+async function buildPortableBundle(project) {
+  const config = await readJson(join(project.path, '.project.json'), {});
+  const tasks = await readJson(join(project.path, 'tasks', 'tasks.json'), { tasks: [] });
+  const sharedPath = join(project.path, 'memory', 'shared.md');
+  const review = await readJson(join(project.path, 'memory', '.review.json'), { items: {} });
+  const candidates = await readJson(join(project.path, 'memory', '.integration-candidates.json'), { items: [] });
+  const sessions = await listSessions(project.path);
+  const exportedSessions = await Promise.all(sessions.map(async (session) => ({
+    ...session,
+    entries: await readSessionEntries(project.path, session.id)
+  })));
+  const approvedItems = Object.values(review.items || {})
+    .filter((item) => item.status === 'approved' && item.text)
+    .map((item) => portableCandidate(item, project.name));
+  const pendingItems = (candidates.items || [])
+    .filter((item) => !review.items?.[item.id])
+    .map((item) => portableCandidate(item, project.name));
+
+  return {
+    format: BUNDLE_FORMAT,
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    project: {
+      name: project.name,
+      description: config.description || project.description || '',
+      createdAt: config.createdAt || project.createdAt || null,
+      focus: config.focus || {},
+      harness: normalizeHarnessConfig(config),
+      currentSession: config.currentSession || null
+    },
+    tasks: { items: tasks.tasks || [] },
+    sessions: exportedSessions,
+    memory: {
+      shared: existsSync(sharedPath) ? await readFile(sharedPath, 'utf-8') : '',
+      approvedItems,
+      pendingItems,
+      reviewItems: review.items || {}
+    }
+  };
+}
+
+async function importPortableProject(bundleInput, requestedName) {
+  const bundle = validateProjectBundle(bundleInput);
+  const name = validateProjectName(requestedName || bundle.project.name);
+  const index = await readIndex();
+  if (index.projects.some((project) => project.name === name)) throw new Error('项目名称已存在，请换一个名称');
+
+  const projectPath = join(PROJECTS_DIR, name);
+  if (existsSync(projectPath)) throw new Error('目标项目目录已存在');
+  const temporaryPath = join(PROJECTS_DIR, `.import-${randomUUID()}`);
+  let movedIntoProjects = false;
+  const now = new Date().toISOString();
+  try {
+    await mkdir(join(temporaryPath, 'memory'), { recursive: true });
+    await mkdir(join(temporaryPath, 'tasks'), { recursive: true });
+    const harness = validateHarnessConfig(bundle.project.harness);
+    const config = {
+      schemaVersion: 3,
+      name,
+      description: bundle.project.description || buildDefaultProjectDescription(name),
+      createdAt: bundle.project.createdAt || now,
+      importedAt: now,
+      currentSession: bundle.project.currentSession,
+      model: harness.model || null,
+      tags: [],
+      agentId: null,
+      workspacePath: null,
+      workspaceMode: 'main',
+      runtime: harness.id === 'codex' ? 'local' : 'gateway',
+      harness,
+      focus: { ...bundle.project.focus, updatedAt: now }
+    };
+    await writeFile(join(temporaryPath, '.project.json'), JSON.stringify(config, null, 2));
+    await writeFile(join(temporaryPath, 'memory', 'shared.md'), bundle.memory.shared || buildSharedMemoryTemplate(name));
+    const pendingItems = bundle.memory.pendingItems.map((item, indexValue) => {
+      const candidate = {
+        ...item,
+        sourceSession: `import:${item.sourceSession}`,
+        sourceName: `${item.sourceName}（导入）`,
+        sourceTime: item.sourceTime || now,
+        idempotencyKey: `bundle:${indexValue}:${randomUUID()}`
+      };
+      candidate.id = memoryCandidateId(candidate);
+      return candidate;
+    });
+    await writeFile(join(temporaryPath, 'memory', '.integration-candidates.json'), JSON.stringify({ items: pendingItems }, null, 2));
+    await writeFile(join(temporaryPath, 'memory', '.review.json'), JSON.stringify({ items: bundle.memory.reviewItems }, null, 2));
+    const maxTaskId = bundle.tasks.items.reduce((max, task) => Math.max(max, task.id), 0);
+    await writeFile(join(temporaryPath, 'tasks', 'tasks.json'), JSON.stringify({ tasks: bundle.tasks.items, nextId: maxTaskId + 1 }, null, 2));
+    for (const session of bundle.sessions) {
+      await createSessionStore(temporaryPath, session.id, session.name);
+      await writeSessionEntries(temporaryPath, session.id, session.entries);
+      const metaPath = join(temporaryPath, 'memory', `${session.id}.meta.json`);
+      const meta = await readJson(metaPath, {});
+      await writeFile(metaPath, JSON.stringify({
+        ...meta,
+        createdAt: session.createdAt || meta.createdAt,
+        updatedAt: session.updatedAt || meta.updatedAt
+      }, null, 2));
+    }
+    await syncProjectBootstrapFiles({ name, path: temporaryPath }, { agentId: null });
+    await syncProjectContextSafe({ name, path: temporaryPath, description: config.description });
+    await rename(temporaryPath, projectPath);
+    movedIntoProjects = true;
+    index.projects.push({
+      name,
+      description: config.description,
+      path: projectPath,
+      createdAt: config.createdAt,
+      sessions: bundle.sessions.length
+    });
+    index.currentProject = name;
+    await writeIndex(index);
+    return { success: true, project: config, summary: projectBundleSummary(bundle) };
+  } catch (error) {
+    if (existsSync(temporaryPath)) await rm(temporaryPath, { recursive: true, force: true });
+    if (movedIntoProjects && existsSync(projectPath)) {
+      await rm(assertManagedProjectPath(projectPath), { recursive: true, force: true });
+    }
+    throw error;
+  }
+}
 
 async function listOpenClawAgents() {
-  const { stdout } = await execAsync('openclaw agents list --json', {
+  const { stdout } = await execFileAsync('openclaw', ['agents', 'list', '--json'], {
     timeout: 10000,
     env: { ...process.env, HOME: process.env.HOME }
   });
@@ -84,7 +242,7 @@ async function createAndBindProjectAgent(project, config, options = {}) {
   const existingAgents = await listOpenClawAgents();
   const existingIds = new Set(existingAgents.map((agent) => agent.id));
   const requestedName = (options.agentName || '').trim();
-  const baseId = requestedName || buildAgentSlug(project.name);
+  const baseId = buildAgentSlug(requestedName || project.name);
   let nextId = baseId;
   let counter = 2;
 
@@ -96,21 +254,20 @@ async function createAndBindProjectAgent(project, config, options = {}) {
   const workspacePath = options.workspacePath || config.workspacePath || project.path;
   const model = resolveOpenClawModel(options.model || config.model || DEFAULT_MODEL) || null;
   const args = [
-    'openclaw',
     'agents',
     'add',
-    JSON.stringify(nextId),
+    nextId,
     '--workspace',
-    JSON.stringify(workspacePath)
+    workspacePath
   ];
 
   if (model) {
-    args.push('--model', JSON.stringify(model));
+    args.push('--model', model);
   }
 
   args.push('--non-interactive', '--json');
 
-  await execAsync(args.join(' '), {
+  await execFileAsync('openclaw', args, {
     timeout: 20000,
     env: { ...process.env, HOME: process.env.HOME }
   });
@@ -121,12 +278,20 @@ async function createAndBindProjectAgent(project, config, options = {}) {
     workspacePath,
     model,
     runtime: config.runtime || 'gateway',
+    harness: {
+      id: 'openclaw',
+      provider: null,
+      model,
+      reasoning: null,
+      transport: 'gateway'
+    },
     workspaceMode: workspacePath === project.path ? 'project' : 'custom'
   };
 
   await writeFile(join(project.path, '.project.json'), JSON.stringify(nextConfig, null, 2));
   await syncProjectBootstrapFiles(project, { agentId: nextId });
-  return { agentId: nextId, workspacePath, model, config: nextConfig };
+  const context = await syncProjectContextSafe(project);
+  return { agentId: nextId, workspacePath, model, config: nextConfig, context };
 }
 
 export const projectRoutes = {
@@ -158,7 +323,9 @@ export const projectRoutes = {
   },
 
   'POST /api/projects': async (body) => {
-    const { name, description, autoCreateAgent, agentName, workspacePath, model } = body;
+    const { description, autoCreateAgent, agentName, workspacePath, model } = body;
+    const name = validateProjectName(body.name);
+    const normalizedWorkspacePath = await normalizeWorkspacePath(workspacePath);
     const index = await readIndex();
 
     if (index.projects.find((project) => project.name === name)) {
@@ -174,16 +341,29 @@ export const projectRoutes = {
     await mkdir(tasksDir, { recursive: true });
 
     const config = {
+      schemaVersion: 3,
       name,
       description: description || buildDefaultProjectDescription(name),
       createdAt: new Date().toISOString(),
       currentSession: null,
-      model: resolveOpenClawModel(model || DEFAULT_MODEL) || null,
+      model: null,
       tags: [],
       agentId: null,
-      workspacePath: workspacePath || null,
+      workspacePath: normalizedWorkspacePath,
       runtime: 'gateway',
-      workspaceMode: workspacePath ? 'custom' : 'main'
+      harness: validateHarnessConfig(body.harness || {
+        id: 'auto',
+        provider: null,
+        model: model || null,
+        transport: 'local'
+      }),
+      workspaceMode: normalizedWorkspacePath ? 'custom' : 'main',
+      focus: {
+        outcome: description || '',
+        nextAction: '',
+        blocker: '',
+        updatedAt: new Date().toISOString()
+      }
     };
 
     await writeFile(join(projectDir, '.project.json'), JSON.stringify(config, null, 2));
@@ -195,6 +375,7 @@ export const projectRoutes = {
       JSON.stringify({ tasks: [], nextId: 1 }, null, 2)
     );
     await syncProjectBootstrapFiles({ name, path: projectDir }, { agentId: null });
+    const context = await syncProjectContextSafe({ name, path: projectDir, description: config.description });
 
     index.projects.push({
       name,
@@ -210,12 +391,78 @@ export const projectRoutes = {
       const bound = await createAndBindProjectAgent(
         { name, path: projectDir },
         config,
-        { agentName, workspacePath: workspacePath || projectDir, model: model || config.model }
+        { agentName, workspacePath: normalizedWorkspacePath || projectDir, model: model || DEFAULT_MODEL }
       );
-      return { success: true, project: bound.config, autoBoundAgent: bound.agentId };
+      return { success: true, project: bound.config, autoBoundAgent: bound.agentId, context: bound.context };
     }
 
-    return { success: true, project: config };
+    return { success: true, project: config, context };
+  },
+
+  'POST /api/projects/import/preview': async (body) => {
+    const bundle = validateProjectBundle(body.bundle);
+    const index = await readIndex();
+    const requestedName = validateProjectName(body.name || bundle.project.name);
+    return {
+      success: true,
+      summary: projectBundleSummary(bundle),
+      requestedName,
+      nameAvailable: !index.projects.some((project) => project.name === requestedName)
+    };
+  },
+
+  'POST /api/projects/import': async (body) => importPortableProject(body.bundle, body.name),
+
+  'GET /api/projects/archive': async () => {
+    if (!existsSync(ARCHIVE_DIR)) return { archives: [] };
+    const entries = await readdir(ARCHIVE_DIR, { withFileTypes: true });
+    const archives = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^[a-f0-9-]{36}$/.test(entry.name)) continue;
+      const manifest = await readJson(join(ARCHIVE_DIR, entry.name, '.archive.json'), null);
+      if (manifest) archives.push({ ...manifest, archiveId: entry.name });
+    }
+    archives.sort((left, right) => String(right.archivedAt).localeCompare(String(left.archivedAt)));
+    return { archives };
+  },
+
+  'POST /api/projects/archive/:archiveId/restore': async (body, params) => {
+    const archiveId = String(params.archiveId || '');
+    if (!/^[a-f0-9-]{36}$/.test(archiveId)) throw new Error('归档 ID 无效');
+    const archivedPath = join(ARCHIVE_DIR, archiveId);
+    const manifest = await readJson(join(archivedPath, '.archive.json'), null);
+    if (!manifest) throw new Error('归档不存在');
+    const name = validateProjectName(body.name || manifest.name);
+    const index = await readIndex();
+    if (index.projects.some((project) => project.name === name)) throw new Error('同名项目已存在，请换一个名称');
+    const targetPath = join(PROJECTS_DIR, name);
+    if (existsSync(targetPath)) throw new Error('目标项目目录已存在');
+    await rename(archivedPath, targetPath);
+    try {
+      const configPath = join(targetPath, '.project.json');
+      const config = await readJson(configPath, {});
+      config.name = name;
+      config.restoredAt = new Date().toISOString();
+      await writeFile(configPath, JSON.stringify(config, null, 2));
+      index.projects.push({
+        name,
+        description: config.description || manifest.description || '',
+        path: targetPath,
+        createdAt: config.createdAt || manifest.createdAt || config.restoredAt,
+        sessions: 0
+      });
+      index.currentProject = name;
+      await writeIndex(index);
+      await rm(join(targetPath, '.archive.json'), { force: true });
+      return {
+        success: true,
+        project: config,
+        context: await syncProjectContextSafe({ name, path: targetPath, description: config.description })
+      };
+    } catch (error) {
+      if (existsSync(targetPath) && !existsSync(archivedPath)) await rename(targetPath, archivedPath);
+      throw error;
+    }
   },
 
   'POST /api/projects/:name/switch': async (_body, params) => {
@@ -274,7 +521,7 @@ export const projectRoutes = {
       await writeFile(configPath, JSON.stringify(config, null, 2));
     }
 
-    return { success: true, description };
+    return { success: true, description, context: await syncProjectContextSafe(project) };
   },
 
   'POST /api/projects/:name/settings': async (body, params) => {
@@ -294,17 +541,31 @@ export const projectRoutes = {
 
     const config = JSON.parse(await readFile(configPath, 'utf-8'));
     const pick = (key, fallback) => Object.prototype.hasOwnProperty.call(body, key) ? body[key] : fallback;
-    const selectedModel = resolveOpenClawModel(pick('model', config.model ?? DEFAULT_MODEL) || DEFAULT_MODEL) || null;
+    const requestedHarness = Object.prototype.hasOwnProperty.call(body, 'harness')
+      ? validateHarnessConfig(body.harness)
+      : normalizeHarnessConfig(config);
+    const requestedWorkspacePath = Object.prototype.hasOwnProperty.call(body, 'workspacePath')
+      ? await normalizeWorkspacePath(body.workspacePath)
+      : config.workspacePath ?? null;
+    const selectedModel = requestedHarness.id === 'openclaw'
+      ? resolveOpenClawModel(requestedHarness.model || pick('model', config.model ?? DEFAULT_MODEL) || DEFAULT_MODEL) || null
+      : requestedHarness.model || null;
+    const harness = { ...requestedHarness, model: selectedModel };
+    const requestedWorkspaceMode = pick('workspaceMode', config.workspaceMode ?? 'main');
     const nextConfig = {
       ...config,
       description: pick('description', config.description ?? '') ?? '',
       agentId: pick('agentId', config.agentId ?? null),
-      workspacePath: pick('workspacePath', config.workspacePath ?? null),
+      workspacePath: requestedWorkspacePath,
       model: selectedModel,
-      runtime: pick('runtime', config.runtime ?? 'gateway') === 'local' ? 'local' : 'gateway',
-      workspaceMode: ['main', 'project', 'custom'].includes(pick('workspaceMode', config.workspaceMode ?? 'main'))
-        ? pick('workspaceMode', config.workspaceMode ?? 'main')
-        : 'main'
+      harness,
+      runtime: Object.prototype.hasOwnProperty.call(body, 'runtime')
+        ? pick('runtime', config.runtime ?? 'gateway') === 'local' ? 'local' : 'gateway'
+        : harness.id === 'codex' ? 'local' : 'gateway',
+      workspaceMode: ['main', 'project', 'custom'].includes(requestedWorkspaceMode)
+        ? requestedWorkspaceMode
+        : 'main',
+      schemaVersion: 3
     };
 
     await writeFile(configPath, JSON.stringify(nextConfig, null, 2));
@@ -312,7 +573,7 @@ export const projectRoutes = {
     index.projects[projectIdx].description = nextConfig.description || '';
     await writeIndex(index);
 
-    return { success: true, config: nextConfig };
+    return { success: true, config: nextConfig, context: await syncProjectContextSafe(project) };
   },
 
   'POST /api/projects/:name/agent/create-and-bind': async (body, params) => {
@@ -345,20 +606,36 @@ export const projectRoutes = {
     }
 
     const project = index.projects[projectIdx];
-    await rm(project.path, { recursive: true, force: true });
+    const sourcePath = assertManagedProjectPath(project.path);
+    const archiveId = randomUUID();
+    const archivedPath = join(ARCHIVE_DIR, archiveId);
+    await mkdir(ARCHIVE_DIR, { recursive: true });
+    await rename(sourcePath, archivedPath);
+    try {
+      await writeFile(join(archivedPath, '.archive.json'), JSON.stringify({
+        name: project.name,
+        description: project.description || '',
+        createdAt: project.createdAt || null,
+        archivedAt: new Date().toISOString()
+      }, null, 2));
 
-    index.projects.splice(projectIdx, 1);
-    if (index.currentProject === name) {
-      index.currentProject = index.projects.length > 0 ? index.projects[0].name : null;
+      index.projects.splice(projectIdx, 1);
+      if (index.currentProject === name) {
+        index.currentProject = index.projects.length > 0 ? index.projects[0].name : null;
+      }
+      await writeIndex(index);
+    } catch (error) {
+      await rm(join(archivedPath, '.archive.json'), { force: true }).catch(() => {});
+      if (existsSync(archivedPath) && !existsSync(sourcePath)) await rename(archivedPath, sourcePath);
+      throw error;
     }
-    await writeIndex(index);
 
-    return { success: true };
+    return { success: true, archived: true, archiveId };
   },
 
   'POST /api/projects/:name/rename': async (body, params) => {
     const { name } = params;
-    const { newName } = body;
+    const newName = validateProjectName(body.newName);
     const index = await readIndex();
     const projectIdx = index.projects.findIndex((project) => project.name === name);
 
@@ -368,10 +645,12 @@ export const projectRoutes = {
     }
 
     const project = index.projects[projectIdx];
-    const oldPath = project.path;
+    const oldPath = assertManagedProjectPath(project.path);
     const newPath = join(PROJECTS_DIR, newName);
 
-    await rm(newPath, { recursive: true, force: true });
+    if (existsSync(newPath)) {
+      throw new Error('目标项目目录已存在，请先处理该目录');
+    }
     await rename(oldPath, newPath);
 
     index.projects[projectIdx].name = newName;
@@ -388,42 +667,18 @@ export const projectRoutes = {
       await writeFile(configPath, JSON.stringify(config, null, 2));
     }
 
-    return { success: true, newName };
+    return {
+      success: true,
+      newName,
+      context: await syncProjectContextSafe({ ...project, name: newName, path: newPath })
+    };
   },
 
   'GET /api/projects/:name/export': async (_body, params) => {
     const { name } = params;
     const { project } = await getProjectOrThrow(name);
-
-    const exportData = {
-      name,
-      exportedAt: new Date().toISOString(),
-      config: null,
-      sessions: [],
-      tasks: []
-    };
-
-    const configPath = join(project.path, '.project.json');
-    if (existsSync(configPath)) {
-      exportData.config = JSON.parse(await readFile(configPath, 'utf-8'));
-    }
-
-    const memoryDir = join(project.path, 'memory');
-    if (existsSync(memoryDir)) {
-      const files = await readdir(memoryDir);
-      for (const file of files) {
-        if (file.startsWith('.')) continue;
-        const content = await readFile(join(memoryDir, file), 'utf-8');
-        exportData.sessions.push({ file, content });
-      }
-    }
-
-    const tasksPath = join(project.path, 'tasks', 'tasks.json');
-    if (existsSync(tasksPath)) {
-      exportData.tasks = JSON.parse(await readFile(tasksPath, 'utf-8'));
-    }
-
-    return { export: exportData };
+    const exportData = await buildPortableBundle(project);
+    return { export: exportData, summary: projectBundleSummary(exportData) };
   },
 
   'POST /api/projects/:name/open-in-finder': async (body, params) => {
@@ -431,15 +686,19 @@ export const projectRoutes = {
     const { subPath = '' } = body;
     const { project } = await getProjectOrThrow(name);
 
-    const targetPath = subPath ? join(project.path, subPath) : project.path;
+    const projectRoot = assertManagedProjectPath(project.path);
+    const targetPath = subPath ? resolve(projectRoot, subPath) : projectRoot;
+    if (targetPath !== projectRoot && !targetPath.startsWith(`${projectRoot}/`)) {
+      throw new Error('目标路径超出项目目录');
+    }
     if (!existsSync(targetPath)) {
       throw new Error('文件夹不存在');
     }
 
     try {
-      await execAsync(`open -R "${targetPath}"`);
+      await execFileAsync('open', ['-R', targetPath]);
     } catch {
-      await execAsync(`open "${targetPath}"`);
+      await execFileAsync('open', [targetPath]);
     }
 
     return {

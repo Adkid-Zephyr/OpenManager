@@ -61,7 +61,7 @@ That model is a good fit when you are:
 ### Requirements
 
 - Node.js 20+
-- OpenClaw installed and already working in your shell
+- At least one local executor: DeepSeek Harness, OpenClaw, Codex CLI, or Hermes Agent
 
 ### Start locally
 
@@ -71,6 +71,8 @@ cd OpenManager
 npm install
 npm start
 ```
+
+`npm start` runs the checked-in lightweight build directly; run `npm run build` while developing the frontend. After installing or linking the package, `openmanager web` starts the same workbench from any directory.
 
 Then open:
 
@@ -88,8 +90,29 @@ http://127.0.0.1:3456/manual.html
 
 - A local web UI
 - A local Node.js API
-- Runtime data inside your OpenClaw workspace, not in the repo
-- OpenClaw-backed features for agents, models, chat, Skills, and Cron
+- Runtime data inside a local OpenManager workspace, not in the repo
+- Per-project DSH, OpenClaw, Codex CLI, or Hermes integration; OpenClaw-only Agent, Skills, and Cron controls stay scoped to OpenClaw projects
+
+### Optional: connect DeepSeek Harness
+
+OpenManager keeps its original project workbench. For DSH projects, conversations open in the native DSH Web UI while OpenManager continues to own project state, tasks, and curated memory:
+
+```bash
+npm install -g @deepseek-ai/dsh@latest
+node cli.js dsh setup
+```
+
+The compact `DSH` status control in the header shows CLI, plugin, and Web readiness. It can install the plugin, start or open DSH Web, and copy the diagnostic command. When a DSH project session opens, OpenManager starts DSH Web automatically if needed.
+
+You can still start it manually. If OpenManager is not using port `3456`, pass its loopback URL:
+
+```bash
+OPENMANAGER_URL=http://127.0.0.1:3462 node cli.js dsh web
+```
+
+Choose `DeepSeek Harness` when creating a project, create a session, and click `Continue in DSH ↗`. Each OpenManager session maps stably to one DSH Session. A native `OM` project control shows focus, tasks, and pending memory, and supports explicit task completion and memory review. A bounded `AGENTS.md` capsule carries focus, open tasks, and approved memory into DSH's native context—without a second Chat implementation or duplicate history.
+
+See [DeepSeek Harness integration](./docs/deepseek-harness.md) and [backend architecture](./docs/backend-architecture.md).
 
 ## One-Click Prompt For OpenClaw
 
@@ -160,12 +183,13 @@ If you want to help improve OpenManager, start here:
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - [`docs/project-map.md`](./docs/project-map.md)
 - [`docs/frontend-architecture.md`](./docs/frontend-architecture.md)
+- [`docs/backend-architecture.md`](./docs/backend-architecture.md)
 - [`docs/regression-checklist.md`](./docs/regression-checklist.md)
 
-The current refactor direction is behavior-preserving:
+The current refactor direction is interface-preserving:
 
-- keep the existing UI familiar
-- keep the existing interaction model familiar
+- keep the original UI and interaction model as the compatibility contract
+- add product surfaces only when they reuse the established visual language
 - improve maintainability underneath
 
 ## How It Works
@@ -190,7 +214,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   U["Browser UI"] --> S["OpenManager local server"]
-  S --> W["OpenClaw workspace files"]
+  S --> W["OpenManager workspace files"]
   S --> O["OpenClaw CLI / Gateway"]
   W --> P["projects/<project>/ memory tasks uploads"]
   O --> R["Agents / models / chat / skills / cron"]
@@ -263,15 +287,17 @@ That behavior is intentional, but it should be understood before use.
 - `OPENMANAGER_ALLOWED_ORIGINS`
   Optional comma-separated list of extra origins allowed to call the local API
 
-If no workspace override is provided, OpenManager falls back to:
+If no workspace override is provided, new installations use:
 
 ```text
-~/.openclaw/workspace
+~/.openmanager/workspace
 ```
+
+An existing OpenManager project index in the legacy OpenClaw workspace is detected and reused in place.
 
 ## Project Data Layout
 
-Runtime data is stored outside the repo in your OpenClaw workspace:
+Runtime data is stored outside the repo in the selected local workspace:
 
 ```text
 projects/<project>/

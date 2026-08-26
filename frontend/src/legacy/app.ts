@@ -4,6 +4,7 @@ import { createClient } from '../lib/api-client';
 import { createConversationFlowController } from './conversation-flow';
 import { createConversationUi } from './conversation-ui';
 import { createConversationPanelsController } from './conversation-panels';
+import { createDshSetupController } from './dsh-setup';
 import { createOperationsPanelsController } from './operations-panels';
 import { createProjectDashboardController } from './project-dashboard';
 import { createProjectManagementController } from './project-management';
@@ -13,6 +14,17 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
 
     const api = createClient();
     const API_BASE = api.base;
+    const dshSetup = createDshSetupController({ api, escapeHtml, showToast });
+    const {
+      initDshSetup,
+      showDshSetupModal,
+      hideDshSetupModal,
+      refreshDshStatus,
+      installDshPlugin,
+      startDshWeb,
+      openDshWeb,
+      copyDshCommand
+    } = dshSetup;
     const urlParams = new URLSearchParams(window.location.search);
     const GUIDE_DEMO = urlParams.get('demo') === 'guide';
     
@@ -183,7 +195,9 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
     let showAddTaskModal;
     let hideModal;
     let toggleCreateProjectAgentOptions;
+    let toggleCreateProjectHarness;
     let toggleProjectWorkspacePathField;
+    let toggleProjectHarnessFields;
     let resolveProjectWorkspaceSelection;
     let showProjectSettingsModal;
     let saveProjectSettings;
@@ -236,6 +250,7 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
     const runStatus = createRunStatusController({
       api,
       getCurrentProject: () => currentProject,
+      getCurrentProjectDetails: () => currentProjectDetails,
       activeRunStatuses,
       runMonitors,
       sessionActiveRunIds,
@@ -395,7 +410,9 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
       showAddTaskModal,
       hideModal,
       toggleCreateProjectAgentOptions,
+      toggleCreateProjectHarness,
       toggleProjectWorkspacePathField,
+      toggleProjectHarnessFields,
       resolveProjectWorkspaceSelection,
       showProjectSettingsModal,
       saveProjectSettings,
@@ -459,6 +476,7 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
       sessionActiveRunIds,
       selectedFiles,
       getCurrentProject: () => currentProject,
+      getCurrentProjectDetails: () => currentProjectDetails,
       switchSession: (sessionId) => switchSession(sessionId),
       bindConversationComposer: (sessionId) => bindConversationComposer(sessionId),
       clearFile: (sessionId) => clearFile(sessionId),
@@ -482,7 +500,8 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
       resizeComposer: (input) => resizeComposer(input),
       pushComposerHistory: (sessionId, value) => pushComposerHistory(sessionId, value),
       uploadFile: (sessionId, file) => uploadFile(sessionId, file),
-      showToast
+      showToast,
+      showDshSetupModal
     });
     ({
       openConversation,
@@ -496,6 +515,7 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
     
     // 初始化
     async function init() {
+      initDshSetup();
       await loadRuntimeDefaults();
       await loadProjects();
       renderProjectList();
@@ -575,6 +595,13 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
       recoverConversationRun,
       openManual,
       showToast,
+      showDshSetupModal,
+      hideDshSetupModal,
+      refreshDshStatus,
+      installDshPlugin,
+      startDshWeb,
+      openDshWeb,
+      copyDshCommand,
       loadProjects,
       openWorkspaceWindow,
       updateProjectCount,
@@ -608,7 +635,9 @@ import { escapeHtml, openManual, showToast } from './ui-helpers';
       showAddTaskModal,
       hideModal,
       toggleCreateProjectAgentOptions,
+      toggleCreateProjectHarness,
       toggleProjectWorkspacePathField,
+      toggleProjectHarnessFields,
       resolveProjectWorkspaceSelection,
       showProjectSettingsModal,
       saveProjectSettings,

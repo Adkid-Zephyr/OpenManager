@@ -1,0 +1,77 @@
+name: DeepSeek Harness integration feedback
+description: Report a DSH handoff, project panel, context, setup, or compatibility problem.
+title: "[DSH] "
+labels:
+  - deepseek-harness
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing the OpenManager × DeepSeek Harness integration. Please do not include API keys, credentials, or private project content.
+
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Paste the OpenManager version and the DSH version shown by the header status control or `openmanager dsh doctor`.
+      placeholder: "OpenManager 0.1.0; DSH 0.1.0-rc.6"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Setup or plugin installation
+        - Starting or opening DSH Web
+        - Session handoff or restoration
+        - Native OM project panel
+        - AGENTS.md context capsule
+        - Task or memory action
+        - Documentation or onboarding
+        - Other compatibility issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What were you trying to do?
+      description: Describe the expected user outcome in one or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: Include the exact visible error when possible, but remove local paths or private content if needed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      placeholder: |
+        1. Open project …
+        2. Create session …
+        3. Click …
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics
+      description: Optional output from `openmanager dsh doctor`. Never paste secrets or private conversation content.
+      render: shell
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety check
+      options:
+        - label: I removed credentials, API keys, and private project content from this report.
+          required: true

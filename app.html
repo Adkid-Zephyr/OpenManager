@@ -18,6 +18,10 @@
       </div>
       <div class="header-actions">
         <input type="text" id="searchInput" placeholder="🔍 搜索项目/任务..." style="padding: 8px 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; width: 200px;" oninput="handleSearch()">
+        <button class="btn btn-secondary dsh-status-trigger" id="dshStatusButton" onclick="showDshSetupModal()" title="配置 DeepSeek Harness">
+          <span class="dsh-status-dot is-loading" id="dshStatusDot" aria-hidden="true"></span>
+          <span id="dshStatusLabel">DSH</span>
+        </button>
         <button class="btn btn-secondary" onclick="openManual()">📘 使用手册</button>
         <button class="btn btn-secondary" onclick="openWorkspaceWindow()">+ 新建窗口</button>
         <button class="btn btn-primary" onclick="showCreateProjectModal()">+ 新建项目</button>
@@ -170,6 +174,10 @@
             <div style="color: #666;" id="infoAgent">未绑定</div>
           </div>
           <div style="margin-bottom: 16px;">
+            <div style="font-size: 12px; color: #999; margin-bottom: 4px;">执行器</div>
+            <div style="color: #666;" id="infoHarness">自动选择</div>
+          </div>
+          <div style="margin-bottom: 16px;">
             <div style="font-size: 12px; color: #999; margin-bottom: 4px;">工作区路径</div>
             <div style="font-size: 11px; color: #999; word-break: break-all;" id="infoWorkspace">默认主工作区</div>
           </div>
@@ -206,6 +214,17 @@
       </div>
       <div class="helper-card" id="createProjectRuntimeDefaults" style="margin-bottom: 16px;">
         正在读取当前 OpenManager 实例的默认模型和运行时配置。
+      </div>
+      <div class="form-group" style="margin-bottom: 16px;">
+        <label>对话引擎</label>
+        <select id="newProjectHarness" onchange="toggleCreateProjectHarness()">
+          <option value="auto">自动选择</option>
+          <option value="deepseek-harness">DeepSeek Harness（推荐，使用原生对话）</option>
+          <option value="openclaw">OpenClaw</option>
+          <option value="codex">Codex CLI</option>
+          <option value="hermes">Hermes Agent</option>
+        </select>
+        <div class="muted-note" id="newProjectHarnessNote">正在检测可用的执行器…</div>
       </div>
       <div class="form-group" style="margin-bottom: 12px;">
         <label class="checkbox-card">

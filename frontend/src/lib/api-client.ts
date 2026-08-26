@@ -147,6 +147,18 @@ export function createClient(base = resolveBase()) {
           body: JSON.stringify({ content })
         })
     },
+    integrations: {
+      status: () => json('/api/integrations/status'),
+      refresh: () => json('/api/integrations/refresh', { method: 'POST' }),
+      installDsh: () => json('/api/integrations/dsh/install', { method: 'POST' }),
+      startDsh: () => json('/api/integrations/dsh/start', { method: 'POST' }),
+      openDshSession: (project: string, sessionId: string) =>
+        json('/api/integrations/dsh/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project, sessionId })
+        })
+    },
     files: {
       list: (project: string, path?: string) =>
         json(

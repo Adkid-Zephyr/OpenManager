@@ -1,23 +1,22 @@
 #!/usr/bin/env node
 
-import { readFile, writeFile, mkdir, readdir, rm } from 'fs/promises';
-import { join } from 'path';
-import { homedir } from 'os';
-import { existsSync } from 'fs';
+import { readFile, writeFile, mkdir, readdir } from 'fs/promises';
+import { spawn } from 'child_process';
+import { dirname, join } from 'path';
+import { existsSync, readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 import {
-  DEFAULT_MODEL,
   buildDefaultProjectDescription,
   buildSharedMemoryTemplate
 } from './backend/lib/project-template.js';
+import { validateProjectName } from './backend/context.js';
+import { WORKSPACE_DIR } from './backend/context.js';
+import { getHarnessDefinition, probeHarness } from './backend/lib/harness-registry.js';
+import { evaluateDshCompatibility } from './backend/lib/dsh-compatibility.js';
 
-const HOME_DIR = process.env.HOME || homedir();
-const OPENCLAW_HOME = process.env.OPENCLAW_HOME || join(HOME_DIR, '.openclaw');
-const WORKSPACE_DIR =
-  process.env.OPENMANAGER_WORKSPACE_DIR ||
-  process.env.OPENCLAW_WORKSPACE_DIR ||
-  join(OPENCLAW_HOME, 'workspace');
 const PROJECTS_DIR = join(WORKSPACE_DIR, 'projects');
 const INDEX_FILE = join(PROJECTS_DIR, '.projects-index.json');
+const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url));
 
 // 颜色输出
 const colors = {
@@ -32,6 +31,169 @@ const colors = {
 
 function log(color, msg) {
   console.log(`${color}${msg}${colors.reset}`);
+}
+
+function runInteractive(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd || PACKAGE_ROOT,
+      env: { ...process.env, ...options.env, HOME: process.env.HOME },
+      shell: false,
+      stdio: 'inherit'
+    });
+    const forwardInterrupt = () => {
+      if (child.exitCode === null) child.kill('SIGINT');
+    };
+    const forwardTerminate = () => {
+      if (child.exitCode === null) child.kill('SIGTERM');
+    };
+    const cleanup = () => {
+      process.removeListener('SIGINT', forwardInterrupt);
+      process.removeListener('SIGTERM', forwardTerminate);
+    };
+    process.once('SIGINT', forwardInterrupt);
+    process.once('SIGTERM', forwardTerminate);
+    child.on('error', (error) => {
+      cleanup();
+      reject(error);
+    });
+    child.on('close', (code, signal) => {
+      cleanup();
+      if (code === 0 || signal === 'SIGINT' || signal === 'SIGTERM') resolve();
+      else reject(new Error(`${command} exited with code ${code}`));
+    });
+  });
+}
+
+function normalizeDshProfiles(value = 'all') {
+  const requested = String(value || 'all').trim().toLowerCase();
+  if (requested === 'all') return ['web', 'headless'];
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(requested)) {
+    throw new Error('DSH profile 名称只能包含小写字母、数字、点、下划线和连字符');
+  }
+  return [requested];
+}
+
+function readInstalledDshProfiles() {
+  const dshHome = process.env.DSH_HOME || join(process.env.HOME || '', '.dsh');
+  const result = {};
+  for (const profile of ['web', 'headless']) {
+    const manifestPath = join(dshHome, 'profiles', profile, 'package.json');
+    if (!existsSync(manifestPath)) {
+      result[profile] = false;
+      continue;
+    }
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      const dependency = manifest.dependencies?.openmanager || manifest.devDependencies?.openmanager;
+      const bundles = Array.isArray(manifest?.dsh?.profile?.bundles) ? manifest.dsh.profile.bundles : [];
+      result[profile] = Boolean(dependency && bundles.includes('openmanager'));
+    } catch {
+      result[profile] = false;
+    }
+  }
+  return result;
+}
+
+async function dshDoctor() {
+  const status = await probeHarness('deepseek-harness');
+  const profiles = readInstalledDshProfiles();
+  const dshHome = process.env.DSH_HOME || join(process.env.HOME || '', '.dsh');
+
+  log(colors.cyan, '\nDeepSeek Harness × OpenManager\n');
+  if (!status?.installed) {
+    log(colors.red, '❌ DSH CLI 未就绪');
+    console.log('   安装：npm install -g @deepseek-ai/dsh@latest');
+    console.log('   或设置：OPENMANAGER_DSH_BIN=/absolute/path/to/dsh');
+  } else {
+    log(colors.green, `✅ DSH CLI ${status.version || 'installed'}`);
+    const compatibility = evaluateDshCompatibility(status.version);
+    log(compatibility.verified ? colors.green : compatibility.state === 'older' ? colors.yellow : colors.gray,
+      `${compatibility.verified ? '✅' : '○ '} ${compatibility.message}`);
+  }
+
+  for (const profile of ['web', 'headless']) {
+    log(profiles[profile] ? colors.green : colors.yellow,
+      `${profiles[profile] ? '✅' : '○ '} ${profile} profile ${profiles[profile] ? '已安装 OpenManager 插件' : '尚未安装 OpenManager 插件'}`);
+  }
+  log(colors.gray, `   DSH_HOME：${dshHome}`);
+  log(colors.gray, `   OpenManager URL：${process.env.OPENMANAGER_URL || 'http://127.0.0.1:3456'}`);
+
+  try {
+    const response = await fetch(`${process.env.OPENMANAGER_URL || 'http://127.0.0.1:3456'}/api/health`, {
+      signal: AbortSignal.timeout(2500)
+    });
+    const health = await response.json();
+    if (!response.ok || health?.status !== 'ok') throw new Error(`HTTP ${response.status}`);
+    log(colors.green, '✅ OpenManager 本地 API 已就绪');
+  } catch {
+    log(colors.yellow, '○  OpenManager 本地 API 未运行（先执行 npm start）');
+  }
+
+  if (status?.installed && !profiles.web && !profiles.headless) {
+    console.log('\n下一步：openmanager dsh setup');
+  }
+  console.log();
+}
+
+async function installDshPlugin(profile = 'all') {
+  const status = await probeHarness('deepseek-harness');
+  if (!status?.installed) {
+    throw new Error('未找到 dsh；请先运行 npm install -g @deepseek-ai/dsh@latest');
+  }
+
+  const definition = getHarnessDefinition('deepseek-harness');
+  const profiles = normalizeDshProfiles(profile);
+  for (const name of profiles) {
+    log(colors.cyan, `\n正在把 OpenManager 安装到 DSH ${name} profile…`);
+    await runInteractive(definition.command, ['plugin', '--profile', name, 'add', PACKAGE_ROOT]);
+  }
+
+  log(colors.green, '\n✅ OpenManager DSH 插件安装完成');
+  console.log('   启动 OpenManager：openmanager web');
+  console.log('   DSH Web：打开项目会话时自动启动，或运行 openmanager dsh web');
+  console.log('   诊断连接：openmanager dsh doctor\n');
+}
+
+async function setupDshPlugin() {
+  const profiles = readInstalledDshProfiles();
+  const missing = Object.entries(profiles)
+    .filter(([, installed]) => !installed)
+    .map(([profile]) => profile);
+  if (missing.length === 0) {
+    log(colors.green, '\n✅ OpenManager 已安装到 DSH Web 与 Headless profile');
+  } else {
+    for (const profile of missing) {
+      await installDshPlugin(profile);
+    }
+  }
+  await dshDoctor();
+}
+
+async function runDshWeb() {
+  const status = await probeHarness('deepseek-harness');
+  if (!status?.installed) {
+    throw new Error('未找到 dsh；请先运行 npm install -g @deepseek-ai/dsh@latest');
+  }
+  const profiles = readInstalledDshProfiles();
+  if (!profiles.web) {
+    throw new Error('Web profile 尚未安装 OpenManager；请先运行 openmanager dsh setup');
+  }
+  const openManagerUrl = process.env.OPENMANAGER_URL || 'http://127.0.0.1:3456';
+  const definition = getHarnessDefinition('deepseek-harness');
+  log(colors.cyan, '\n正在启动 DeepSeek Harness Web…');
+  log(colors.gray, `   OpenManager URL：${openManagerUrl}`);
+  log(colors.gray, '   停止时按 Ctrl+C\n');
+  await runInteractive(definition.command, ['web'], {
+    env: { OPENMANAGER_URL: openManagerUrl }
+  });
+}
+
+async function runOpenManagerWeb() {
+  log(colors.cyan, '\n正在启动 OpenManager…');
+  log(colors.gray, `   地址：http://${process.env.HOST || '127.0.0.1'}:${process.env.PORT || '3456'}`);
+  log(colors.gray, '   停止时按 Ctrl+C\n');
+  await runInteractive(process.execPath, [join(PACKAGE_ROOT, 'server.js')]);
 }
 
 // 确保项目目录存在
@@ -58,6 +220,7 @@ async function writeIndex(index) {
 
 // 创建项目
 async function createProject(name, description = '') {
+  name = validateProjectName(name);
   const index = await readIndex();
   
   if (index.projects.find(p => p.name === name)) {
@@ -75,12 +238,26 @@ async function createProject(name, description = '') {
   
   // 创建项目配置
   const config = {
+    schemaVersion: 3,
     name,
     description: description || buildDefaultProjectDescription(name),
     createdAt: new Date().toISOString(),
     currentSession: null,
-    model: DEFAULT_MODEL,
-    tags: []
+    model: null,
+    harness: {
+      id: 'auto',
+      provider: null,
+      model: null,
+      reasoning: null,
+      transport: 'local'
+    },
+    tags: [],
+    focus: {
+      outcome: description || '',
+      nextAction: '',
+      blocker: '',
+      updatedAt: new Date().toISOString()
+    }
   };
   
   await writeFile(join(projectDir, '.project.json'), JSON.stringify(config, null, 2));
@@ -515,6 +692,9 @@ function showHelp() {
   console.log(`
 ${colors.cyan}📁 OpenManager${colors.reset}
 
+${colors.yellow}工作台:${colors.reset}
+  web                    启动预构建的 OpenManager Web 与本地 API
+
 ${colors.yellow}项目管理:${colors.reset}
   create <name> [desc]   创建新项目
   list                   列出所有项目
@@ -534,6 +714,12 @@ ${colors.yellow}任务管理:${colors.reset}
   task complete <id>     完成任务
   task remove <id>       删除任务
 
+${colors.yellow}DeepSeek Harness:${colors.reset}
+  dsh setup              一次完成缺失 profile 的插件安装与诊断
+  dsh install [profile]  安装 Cordis 插件（默认 web + headless）
+  dsh doctor             检查 CLI、profile 与本地 API
+  dsh web                带 OpenManager 地址启动 DSH Web
+
 ${colors.gray}工作目录：${PROJECTS_DIR}${colors.reset}
 `);
 }
@@ -548,6 +734,9 @@ async function main() {
   
   try {
     switch (command) {
+      case 'web':
+        await runOpenManagerWeb();
+        break;
       case 'create':
         await createProject(param, rest);
         break;
@@ -594,6 +783,24 @@ async function main() {
             break;
           case 'remove':
             await removeTask(param);
+            break;
+          default:
+            showHelp();
+        }
+        break;
+      case 'dsh':
+        switch (subcommand) {
+          case 'setup':
+            await setupDshPlugin();
+            break;
+          case 'install':
+            await installDshPlugin(param || 'all');
+            break;
+          case 'doctor':
+            await dshDoctor();
+            break;
+          case 'web':
+            await runDshWeb();
             break;
           default:
             showHelp();

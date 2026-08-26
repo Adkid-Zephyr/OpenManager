@@ -82,14 +82,20 @@ npm install
 Start the local app:
 
 ```bash
+npm run build
 npm start
 ```
+
+`npm start` intentionally serves the existing build so the published runtime does not need Vite or the frontend source tree. Use `npm run dev` for backend-only iteration and rebuild after frontend changes.
 
 Useful commands:
 
 ```bash
+npm run frontend:baseline
+npm run unit
 npm run build
 npm run typecheck
+npm run package:smoke
 npm test
 npm run regression
 npm run dev
@@ -98,12 +104,26 @@ npm run dev:frontend
 
 Current automated coverage:
 
-- `npm test` runs build verification, the health smoke test, and the browser regression suite
+- `npm run frontend:baseline` locks the approved original interface sources
+- `npm run unit` covers backend validation, idempotency, project bundles, Harness configuration, and the DSH service/tools boundary
+- `npm run package:smoke` packs the real runtime tarball, enforces the lightweight file boundary, installs it in isolation, imports the Cordis provider, starts `openmanager web`, and checks process cleanup
+- `npm test` runs the frontend contract, unit checks, build verification, health/API smoke tests, and the browser regression suite
 - `npm run regression` currently covers the highest-risk behavior-preservation flows:
   project create / switch / rename / delete, session create / switch / rename / delete,
   task add / complete / delete, project settings save flow, skills enable / disable,
   cron create / run / enable / disable / delete, file preview / removal, `Shift+Enter`,
   double-Enter send, and stop / reconnect run controls
+
+## DeepSeek Harness Plugin Changes
+
+Read [`integrations/deepseek-harness/README.md`](./integrations/deepseek-harness/README.md) before changing the Cordis bundle. Keep these boundaries stable:
+
+- DSH owns chat and execution; do not rebuild or mirror its event stream.
+- OpenManager owns project continuity and only injects reviewed, bounded context.
+- Local URLs remain loopback-only and persistent tool writes remain confirmable.
+- The browser client uses native DSH Slots rather than DOM replacement or an iframe.
+
+After a DSH preview upgrade, run `node cli.js dsh setup`, the complete `npm test` suite, and a real mapped-session browser check. Update the verified baseline only after all three pass.
 
 ## Behavior Preservation Checklist
 
@@ -155,6 +175,8 @@ If you need orientation first, read:
 - [`USER_GUIDE.md`](./USER_GUIDE.md)
 - [`docs/project-map.md`](./docs/project-map.md)
 - [`docs/frontend-architecture.md`](./docs/frontend-architecture.md)
+- [`docs/backend-architecture.md`](./docs/backend-architecture.md)
+- [`docs/deepseek-harness.md`](./docs/deepseek-harness.md)
 - [`docs/regression-checklist.md`](./docs/regression-checklist.md)
 
 ## What Not To Do

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,7 +12,7 @@ const port = Number(process.env.PORT || 4571);
 const host = process.env.HOST || '127.0.0.1';
 const baseUrl = `http://${host}:${port}`;
 
-const workspaceDir = await mkdtemp(join(tmpdir(), 'openmanager-regression-'));
+const workspaceDir = await realpath(await mkdtemp(join(tmpdir(), 'openmanager-regression-')));
 const fixtureDir = join(workspaceDir, 'fixtures');
 const customWorkspacePath = join(workspaceDir, 'custom-runtime-workspace');
 await mkdir(fixtureDir, { recursive: true });
@@ -198,7 +198,10 @@ const health = await waitForServer();
 assert.equal(health.status, 'ok');
 
 const browser = await chromium.launch({
-  headless: true
+  headless: true,
+  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+    ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+    : {})
 });
 
 const context = await browser.newContext();
@@ -295,6 +298,17 @@ const runState = {
   sessionId: null,
   message: null
 };
+
+await page.route(/\/api\/integrations\/status(?:\?.*)?$/, async (route) => {
+  await fulfillJson(route, {
+    dsh: {
+      ready: false,
+      version: null,
+      web: { reachable: false, url: 'http://127.0.0.1:3080' }
+    },
+    adapters: []
+  });
+});
 
 await page.route(/\/api\/openclaw\/runtime(?:\?.*)?$/, async (route) => {
   await fulfillJson(route, {
@@ -588,6 +602,16 @@ const projectSettingsDescription = 'Behavior-preserving regression coverage';
 try {
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.locator('h1').waitFor();
+
+  await waitForText(page, 'DSH 设置', '#dshStatusButton');
+  await page.locator('#dshStatusButton').click();
+  await page.locator('#dshSetupModal.active').waitFor();
+  await waitForText(page, 'DSH CLI', '#dshSetupContent');
+  await waitForText(page, 'OpenManager 插件', '#dshSetupContent');
+  await waitForText(page, 'DSH Web', '#dshSetupContent');
+  await expectText(page.getByRole('button', { name: '复制 DSH 安装命令' }), '复制 DSH 安装命令');
+  await page.getByRole('button', { name: '关闭' }).click();
+  await page.locator('#dshSetupModal.active').waitFor({ state: 'detached' });
 
   await page.getByRole('button', { name: '+ 新建项目' }).click();
   await page.locator('#createProjectModal').waitFor();

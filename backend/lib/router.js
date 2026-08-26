@@ -19,7 +19,13 @@ export async function parseBody(req) {
   }
 
   const chunks = [];
+  let totalBytes = 0;
+  const maxBytes = 40 * 1024 * 1024;
   for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > maxBytes) {
+      throw new Error('请求内容超过 40 MB 限制');
+    }
     chunks.push(chunk);
   }
 
@@ -61,4 +67,10 @@ export function matchRoute(routes, req) {
 export function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(payload));
+}
+
+export function isIntegrationRoute(reqUrl) {
+  const pathname = decodeURIComponent(reqUrl || '').split('?')[0];
+  return /^\/api\/projects\/[^/]+\/(pulse|focus|tasks|memory\/(candidates|review))$/.test(pathname)
+    || /^\/api\/projects\/[^/]+\/tasks\/[^/]+\/complete$/.test(pathname);
 }

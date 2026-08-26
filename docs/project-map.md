@@ -58,9 +58,10 @@ It complements:
 
 `npm test`
 
-- Runs build verification
-- Runs the health smoke test
-- Runs the browser regression suite
+- Verifies the original frontend compatibility baseline
+- Runs backend unit checks
+- Runs build verification and API smoke tests
+- Runs the original-interface browser regression suite
 
 ## 2. Frontend Entry Points
 
@@ -190,12 +191,20 @@ backend/
 ├── context.js
 ├── server.js
 ├── lib/
+│   ├── harness-registry.js
 │   ├── memory-store.js
-│   └── project-template.js
+│   ├── memory-transfer.js
+│   ├── openclaw-cli.js
+│   ├── project-bundle.js
+│   ├── project-pulse.js
+│   ├── project-template.js
+│   └── workspace-path.js
 └── routes/
     ├── files.js
+    ├── integrations.js
     ├── openclaw.js
     ├── projects.js
+    ├── pulse.js
     ├── sessions.js
     ├── system.js
     └── tasks.js
@@ -223,6 +232,26 @@ backend/
 - Create-and-bind agent
 - Project rename
 - Project delete
+
+### `backend/lib/harness-registry.js`
+
+- Allowlisted Harness definitions
+- Legacy runtime compatibility mapping
+- Provider/model validation without storing credentials
+
+### `backend/routes/pulse.js`
+
+- Compact project state for Agent integrations
+- Idempotent focus, task, and memory-candidate workflows
+- Cross-project memory transfer transaction endpoints
+
+### `integrations/deepseek-harness/`
+
+- Native DSH Cordis bundle
+- `client-host.js`: zero-behavior Host roster row for DSH client discovery
+- `client.js`: browser-side OpenManager → DSH Workspace/Session handoff
+- Lifecycle-managed OpenManager service provider
+- Read and approval-gated write tools
 - Project export
 - Open project folder in Finder
 
@@ -414,8 +443,10 @@ Do not hand-edit them as the long-term source of truth. Prefer editing `frontend
 Primary runtime workspace:
 
 ```text
-~/.openclaw/workspace/
+~/.openmanager/workspace/
 ```
+
+Existing OpenManager state in a legacy OpenClaw workspace is detected and reused.
 
 Important data roots:
 

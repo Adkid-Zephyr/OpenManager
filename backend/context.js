@@ -1,16 +1,32 @@
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises';
 import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
+import { dirname, join, resolve, sep } from 'path';
 import { homedir } from 'os';
 
 export const PORT = Number(process.env.PORT || 3456);
 export const HOST = process.env.HOST || '127.0.0.1';
 export const HOME_DIR = process.env.HOME || homedir();
+export const OPENMANAGER_HOME = process.env.OPENMANAGER_HOME || join(HOME_DIR, '.openmanager');
 export const OPENCLAW_HOME = process.env.OPENCLAW_HOME || join(HOME_DIR, '.openclaw');
 export const OPENCLAW_CONFIG_PATH = join(OPENCLAW_HOME, 'openclaw.json');
 
 function normalizeString(value) {
   return String(value || '').trim();
+}
+
+function isLoopbackHost(value) {
+  const host = normalizeString(value).toLowerCase();
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+}
+
+export function assertLoopbackRequest(req) {
+  const address = String(req?.socket?.remoteAddress || '').toLowerCase();
+  if (address !== '127.0.0.1' && address !== '::1' && address !== '::ffff:127.0.0.1') {
+    throw new Error('OpenManager integration API only accepts loopback clients');
+  }
+  if (!isLoopbackHost(HOST)) {
+    throw new Error('OpenManager integration API is disabled when HOST is not loopback');
+  }
 }
 
 function normalizePath(path) {
@@ -34,6 +50,11 @@ function readOpenClawConfigSync() {
 }
 
 function listConfiguredAgents(config) {
+  const entries = config?.agents?.entries;
+  if (Array.isArray(entries)) return entries;
+  if (entries && typeof entries === 'object') {
+    return Object.entries(entries).map(([id, value]) => ({ id, ...(value || {}) }));
+  }
   return Array.isArray(config?.agents?.list) ? config.agents.list : [];
 }
 
@@ -120,6 +141,13 @@ const REQUESTED_DEFAULT_AGENT_ID = normalizeString(process.env.OPENMANAGER_DEFAU
 const REQUESTED_DEFAULT_AGENT = resolveConfiguredAgent(REQUESTED_DEFAULT_AGENT_ID, CONFIGURED_AGENTS);
 const OPENCLAW_DEFAULT_MODEL = normalizeString(OPENCLAW_CONFIG?.agents?.defaults?.model?.primary) || null;
 const EXPLICIT_WORKSPACE_DIR = normalizePath(process.env.OPENMANAGER_WORKSPACE_DIR || process.env.OPENCLAW_WORKSPACE_DIR) || null;
+const NEUTRAL_WORKSPACE_DIR = join(OPENMANAGER_HOME, 'workspace');
+const LEGACY_WORKSPACE_DIR = normalizePath(OPENCLAW_CONFIG?.agents?.defaults?.workspace) || join(OPENCLAW_HOME, 'workspace');
+
+function hasOpenManagerState(workspaceDir) {
+  return existsSync(join(workspaceDir, 'projects', '.projects-index.json')) ||
+    existsSync(join(workspaceDir, 'projects'));
+}
 
 function resolveConfiguredModelValue(value, fallbackValue = null) {
   const normalizedValue = normalizeString(value);
@@ -167,8 +195,9 @@ export const DEFAULT_MODEL =
   null;
 export const WORKSPACE_DIR =
   EXPLICIT_WORKSPACE_DIR ||
-  normalizePath(OPENCLAW_CONFIG?.agents?.defaults?.workspace) ||
-  join(OPENCLAW_HOME, 'workspace');
+  (hasOpenManagerState(NEUTRAL_WORKSPACE_DIR) ? NEUTRAL_WORKSPACE_DIR : null) ||
+  (hasOpenManagerState(LEGACY_WORKSPACE_DIR) ? LEGACY_WORKSPACE_DIR : null) ||
+  NEUTRAL_WORKSPACE_DIR;
 export const PROJECTS_DIR = join(WORKSPACE_DIR, 'projects');
 export const INDEX_FILE = join(PROJECTS_DIR, '.projects-index.json');
 export const RUNTIME_DEFAULTS = {
@@ -177,7 +206,11 @@ export const RUNTIME_DEFAULTS = {
   defaultAgentWorkspace: REQUESTED_DEFAULT_AGENT?.workspace || null,
   defaultModel: DEFAULT_MODEL,
   source: {
-    workspace: EXPLICIT_WORKSPACE_DIR ? 'env:workspace' : OPENCLAW_CONFIG?.agents?.defaults?.workspace ? 'openclaw-default' : 'fallback',
+    workspace: EXPLICIT_WORKSPACE_DIR
+      ? 'env:workspace'
+      : WORKSPACE_DIR === LEGACY_WORKSPACE_DIR
+        ? 'legacy-openclaw'
+        : 'openmanager-default',
     model: ENV_DEFAULT_MODEL ? 'env:model' : AGENT_DEFAULT_MODEL ? 'default-agent' : OPENCLAW_DEFAULT_MODEL ? 'openclaw-default' : 'none'
   }
 };
@@ -224,7 +257,15 @@ export async function readIndex() {
 }
 
 export async function writeIndex(index) {
-  await writeFile(INDEX_FILE, JSON.stringify(index, null, 2));
+  await ensureProjectsDir();
+  const temporaryPath = join(PROJECTS_DIR, `.projects-index.${process.pid}.${Date.now()}.tmp`);
+  try {
+    await writeFile(temporaryPath, JSON.stringify(index, null, 2));
+    await rename(temporaryPath, INDEX_FILE);
+  } catch (error) {
+    await rm(temporaryPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function getProjectOrThrow(name) {
@@ -234,6 +275,31 @@ export async function getProjectOrThrow(name) {
     throw new Error('项目不存在');
   }
   return { index, project };
+}
+
+export function validateProjectName(value) {
+  const name = normalizeString(value);
+  if (!name || name.length > 100 || name === '.' || name === '..' || /[\\/?#%\u0000-\u001f]/.test(name)) {
+    throw new Error('项目名称无效：请使用 1-100 个字符，且不要包含路径分隔符');
+  }
+  return name;
+}
+
+export function assertManagedProjectPath(value) {
+  const target = resolve(normalizeString(value));
+  if (dirname(target) !== resolve(PROJECTS_DIR)) {
+    throw new Error('项目路径超出 OpenManager 工作区，已拒绝操作');
+  }
+  return target;
+}
+
+export function resolveProjectChild(projectPath, relativePath = '') {
+  const root = assertManagedProjectPath(projectPath);
+  const target = resolve(root, normalizeString(relativePath));
+  if (target !== root && !target.startsWith(`${root}${sep}`)) {
+    throw new Error('目标路径超出当前项目目录');
+  }
+  return target;
 }
 
 export function resolveOpenClawModel(value, options = {}) {

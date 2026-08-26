@@ -59,7 +59,7 @@ OpenManager 把：
 ### 前置要求
 
 - Node.js 20+
-- OpenClaw 已安装，并且在你的 shell 里可正常使用
+- 至少一个本地执行器：DeepSeek Harness、OpenClaw、Codex CLI 或 Hermes Agent
 
 ### 本地启动
 
@@ -69,6 +69,8 @@ cd OpenManager
 npm install
 npm start
 ```
+
+`npm start` 直接运行仓库内已构建的轻量产物；开发前端时先运行 `npm run build`。通过包或本地 link 安装后，也可以在任意目录执行 `openmanager web`。
 
 然后打开：
 
@@ -86,8 +88,29 @@ http://127.0.0.1:3456/manual.html
 
 - 启动本地网页界面
 - 启动本地 Node.js API
-- 运行数据写入你的 OpenClaw workspace，而不是仓库目录
-- 通过 OpenClaw 提供 agent、对话、模型、Skills、Cron 等能力
+- 运行数据写入本地 OpenManager workspace，而不是仓库目录
+- 按项目连接 DSH、OpenClaw、Codex CLI 或 Hermes；只有 OpenClaw 项目才显示其 Agent、Skills 与 Cron 能力
+
+### 可选：连接 DeepSeek Harness
+
+OpenManager 保留原版项目工作台；选择 DSH 的项目会把对话交给 DSH Web 原生界面，项目、任务和精选记忆仍由 OpenManager 管理：
+
+```bash
+npm install -g @deepseek-ai/dsh@latest
+node cli.js dsh setup
+```
+
+页面右上角的 `DSH` 状态入口会显示 CLI、插件和 Web 三层状态，也可以直接安装插件、启动 DSH Web、打开 DSH 或复制诊断命令。创建 DSH 项目后，点击 `在 DSH 中继续 ↗`；如果 DSH Web 尚未运行，OpenManager 会自动启动它。
+
+你也可以手动启动。OpenManager 没有使用 `3456` 端口时，传入它的本机地址：
+
+```bash
+OPENMANAGER_URL=http://127.0.0.1:3462 node cli.js dsh web
+```
+
+之后在创建项目时选择 `DeepSeek Harness`，创建会话并点击 `在 DSH 中继续 ↗`。同一 OpenManager 会话会稳定映射到同一个 DSH Session；DSH 内的原生 `OM` 项目入口可查看目标、下一步、待办和待审记忆，直接完成任务或审核记忆。目标、待办与已确认记忆通过受控的 `AGENTS.md` 胶囊进入 DSH 原生上下文。OpenManager 不再维护第二套 Chat UI 或重复消息记录。
+
+详细说明见 [DeepSeek Harness 集成](./docs/deepseek-harness.zh-CN.md) 与 [后端架构](./docs/backend-architecture.md)。
 
 ## 给 OpenClaw 的一键部署 Prompt
 
@@ -173,7 +196,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   U["浏览器 UI"] --> S["OpenManager 本地服务"]
-  S --> W["OpenClaw workspace 文件"]
+  S --> W["OpenManager workspace 文件"]
   S --> O["OpenClaw CLI / Gateway"]
   W --> P["projects/<project>/ memory tasks uploads"]
   O --> R["Agents / models / chat / skills / cron"]
@@ -248,15 +271,17 @@ OpenManager 依赖 OpenClaw CLI 提供下面这些能力：
 - `OPENMANAGER_ALLOWED_ORIGINS`
   可选，逗号分隔，允许额外 origin 调用本地 API
 
-如果没有额外指定 workspace，OpenManager 默认使用：
+如果没有额外指定 workspace，新安装默认使用：
 
 ```text
-~/.openclaw/workspace
+~/.openmanager/workspace
 ```
+
+如果旧 OpenClaw workspace 中已经存在 OpenManager 项目索引，会原地复用，不要求批量迁移。
 
 ## 运行数据结构
 
-运行数据不会写进仓库，而是写进你的 OpenClaw workspace：
+运行数据不会写进仓库，而是写进选定的本地 workspace：
 
 ```text
 projects/<project>/

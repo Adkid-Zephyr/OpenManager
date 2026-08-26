@@ -27,6 +27,25 @@ export function createProjectManagementController({
 }) {
   async function showCreateProjectModal() {
     document.getElementById('createProjectModal').classList.add('active');
+    const harnessSelect = document.getElementById('newProjectHarness');
+    const harnessNote = document.getElementById('newProjectHarnessNote');
+    try {
+      const status = await api.integrations.status();
+      if (status?.dsh?.ready) {
+        harnessSelect.value = 'deepseek-harness';
+        harnessNote.innerHTML = status?.dsh?.web?.reachable && status?.dsh?.web?.pluginLoaded
+          ? `DSH ${escapeHtml(status.dsh.version || '')} 已连接，新会话将使用原生 DSH Web。`
+          : status?.dsh?.web?.reachable
+            ? `DSH ${escapeHtml(status.dsh.version || '')} 需要重启以加载 OpenManager 插件。 <button class="muted-note-action" type="button" onclick="showDshSetupModal()">查看修复</button>`
+            : `DSH ${escapeHtml(status.dsh.version || '')} 已安装；打开会话时会自动启动 Web。 <button class="muted-note-action" type="button" onclick="showDshSetupModal()">查看状态</button>`;
+      } else {
+        harnessSelect.value = 'auto';
+        harnessNote.innerHTML = 'DSH 尚未完全就绪，先使用自动选择。 <button class="muted-note-action" type="button" onclick="showDshSetupModal()">立即设置</button>';
+      }
+    } catch {
+      harnessNote.innerHTML = '暂时无法检测 DSH，先使用自动选择。 <button class="muted-note-action" type="button" onclick="showDshSetupModal()">查看诊断</button>';
+    }
+    toggleCreateProjectHarness();
     await populateModelPicker({
       selectId: 'newProjectModelSelect',
       inputId: 'newProjectModel',
@@ -48,6 +67,9 @@ export function createProjectManagementController({
   }
 
   function toggleCreateProjectAgentOptions() {
+    if (document.getElementById('newProjectHarness')?.value === 'deepseek-harness') {
+      document.getElementById('newProjectAutoAgent').checked = false;
+    }
     const checked = document.getElementById('newProjectAutoAgent').checked;
     document.getElementById('createProjectAgentOptions').style.display = checked ? 'block' : 'none';
     if (checked) {
@@ -60,6 +82,19 @@ export function createProjectManagementController({
     }
   }
 
+  function toggleCreateProjectHarness() {
+    const harnessId = document.getElementById('newProjectHarness')?.value || 'auto';
+    const autoAgent = document.getElementById('newProjectAutoAgent');
+    const autoAgentCard = autoAgent?.closest('.checkbox-card');
+    const dsh = harnessId === 'deepseek-harness';
+    if (autoAgent) {
+      autoAgent.disabled = dsh;
+      if (dsh) autoAgent.checked = false;
+    }
+    if (autoAgentCard) autoAgentCard.style.opacity = dsh ? '0.48' : '1';
+    toggleCreateProjectAgentOptions();
+  }
+
   function toggleProjectWorkspacePathField() {
     const mode = document.getElementById('projectWorkspaceMode')?.value || 'main';
     const input = document.getElementById('projectWorkspacePath');
@@ -69,13 +104,44 @@ export function createProjectManagementController({
     input.disabled = mode !== 'custom';
     input.style.opacity = mode === 'custom' ? '1' : '0.6';
 
+    const isDsh = document.getElementById('projectHarness')?.value === 'deepseek-harness';
     if (mode === 'project') {
       note.textContent = '对话默认在当前项目目录下运行，适合代码与文件操作。';
     } else if (mode === 'custom') {
       note.textContent = '对话会在下面的自定义目录运行，请确保路径存在且你希望它能访问。';
     } else {
-      note.textContent = '对话运行在 OpenClaw 主工作区，适合跨项目操作。';
+      note.textContent = isDsh
+        ? 'DSH 项目默认使用当前 OpenManager 项目目录，项目文件与上下文保持在一起。'
+        : '对话运行在 OpenClaw 主工作区，适合跨项目操作。';
     }
+  }
+
+  function toggleProjectHarnessFields() {
+    const harnessId = document.getElementById('projectHarness')?.value || 'auto';
+    const isDsh = harnessId === 'deepseek-harness';
+    const isCodex = harnessId === 'codex';
+    const openClawFields = document.getElementById('projectOpenClawFields');
+    const runtimeGroup = document.getElementById('projectRuntimeGroup');
+    const bindButton = document.getElementById('projectBindAgentButton');
+    const help = document.getElementById('projectHarnessHelp');
+    const runtimeHelp = document.getElementById('projectRuntimeHelp');
+
+    if (openClawFields) openClawFields.style.display = isDsh || isCodex ? 'none' : 'block';
+    if (runtimeGroup) runtimeGroup.style.display = isDsh ? 'none' : 'block';
+    if (bindButton) bindButton.style.display = isDsh || isCodex ? 'none' : 'inline-flex';
+    if (help) {
+      help.innerHTML = isDsh
+        ? '<strong>DSH 原生模式：</strong>OpenManager 管理项目、任务与记忆；对话、工具、Trajectory 和子 Agent 由 DSH Web 负责。'
+        : isCodex
+          ? '<strong>Codex CLI：</strong>直接在所选工作区执行本地编码任务。'
+          : 'OpenClaw 项目可以绑定独立 Agent 与默认模型；自动模式会沿用当前可用执行器。';
+    }
+    if (runtimeHelp) {
+      runtimeHelp.innerHTML = isDsh
+        ? '模型、权限、工具与 Agent Preset 都在 <strong>DSH Web</strong> 中选择，OpenManager 不保存第二份配置。'
+        : '<code>Gateway Agent</code> 会继续走 OpenClaw agent；<code>本地 Codex</code> 会在你选定的目录里直接调用本地 Codex 执行器。';
+    }
+    toggleProjectWorkspacePathField();
   }
 
   function resolveProjectWorkspaceSelection() {
@@ -110,6 +176,7 @@ export function createProjectManagementController({
     }
 
     const config = projectData.config || {};
+    const harnessId = config.harness?.id || 'auto';
     const cachedAgents = getCachedAgents();
     const cachedModels = getCachedModels();
     const workspaceMode = config.workspaceMode || (config.workspacePath ? 'custom' : 'main');
@@ -121,26 +188,38 @@ export function createProjectManagementController({
     overlay.innerHTML = `
       <div class="modal modal-scroll" style="max-width: 720px;">
         <h2 style="margin-bottom: 20px;">⚙️ 项目设置</h2>
-        <div class="helper-card">
-          这里可以绑定已有 agent，也可以一键生成一个新的 OpenClaw 子 agent 并写回到项目配置。
+        <div class="helper-card" id="projectHarnessHelp">
+          选择项目的执行器。使用 DeepSeek Harness 时，OpenManager 会把对话交给 DSH 原生 Web。
         </div>
         <div class="modal-section">
-          <h3>运行绑定</h3>
-          <div class="form-group">
-            <label>绑定 Agent</label>
-            <select id="projectAgentId" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;">${initialOptions}</select>
-            <div class="muted-note" id="projectAgentLoadingNote">${cachedAgents ? '从缓存加载 agent 列表。' : '正在后台加载 agent 列表...'}</div>
+          <h3>对话引擎</h3>
+          <div class="form-group" style="margin-bottom: 16px;">
+            <label>执行器</label>
+            <select id="projectHarness" onchange="toggleProjectHarnessFields()">
+              <option value="deepseek-harness" ${harnessId === 'deepseek-harness' ? 'selected' : ''}>DeepSeek Harness（原生对话）</option>
+              <option value="auto" ${harnessId === 'auto' ? 'selected' : ''}>自动选择</option>
+              <option value="openclaw" ${harnessId === 'openclaw' ? 'selected' : ''}>OpenClaw</option>
+              <option value="codex" ${harnessId === 'codex' ? 'selected' : ''}>Codex CLI</option>
+              <option value="hermes" ${harnessId === 'hermes' ? 'selected' : ''}>Hermes Agent</option>
+            </select>
           </div>
-          <div class="field-grid" style="margin-bottom: 16px;">
+          <div id="projectOpenClawFields">
             <div class="form-group">
-              <label>新 Agent 名称（可选）</label>
-              <input type="text" id="projectAgentName" value="" placeholder="留空则按项目名自动生成">
+              <label>绑定 Agent</label>
+              <select id="projectAgentId" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;">${initialOptions}</select>
+              <div class="muted-note" id="projectAgentLoadingNote">${cachedAgents ? '从缓存加载 agent 列表。' : '正在后台加载 agent 列表...'}</div>
             </div>
-            <div class="form-group">
-              <label>默认模型</label>
-              <select id="projectModelSelect" onchange="syncModelInputFromSelect('projectModel', 'projectModelSelect')" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; margin-bottom: 10px;">${buildModelSelectOptions(cachedModels, getPreferredModelValue(config.model), null, !cachedModels)}</select>
-              <input type="text" id="projectModel" value="${escapeHtml(getPreferredModelValue(config.model))}" placeholder="留空则跟随当前 OpenClaw 默认模型，也支持手动输入 alias 或 provider/model" oninput="syncModelSelectFromInput('projectModel', 'projectModelSelect')">
-              <div class="muted-note" id="projectModelNote">${cachedModels ? `已从缓存同步 ${cachedModels.length} 个可用模型。` : '正在后台加载可用模型...'}</div>
+            <div class="field-grid" style="margin-bottom: 16px;">
+              <div class="form-group">
+                <label>新 Agent 名称（可选）</label>
+                <input type="text" id="projectAgentName" value="" placeholder="留空则按项目名自动生成">
+              </div>
+              <div class="form-group">
+                <label>默认模型</label>
+                <select id="projectModelSelect" onchange="syncModelInputFromSelect('projectModel', 'projectModelSelect')" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; margin-bottom: 10px;">${buildModelSelectOptions(cachedModels, getPreferredModelValue(config.model), null, !cachedModels)}</select>
+                <input type="text" id="projectModel" value="${escapeHtml(getPreferredModelValue(config.model))}" placeholder="留空则跟随当前 OpenClaw 默认模型，也支持手动输入 alias 或 provider/model" oninput="syncModelSelectFromInput('projectModel', 'projectModelSelect')">
+                <div class="muted-note" id="projectModelNote">${cachedModels ? `已从缓存同步 ${cachedModels.length} 个可用模型。` : '正在后台加载可用模型...'}</div>
+              </div>
             </div>
           </div>
           <div class="form-group" style="margin-bottom: 0;">
@@ -151,7 +230,7 @@ export function createProjectManagementController({
         <div class="modal-section">
           <h3>权限与运行</h3>
           <div class="field-grid" style="margin-bottom: 16px;">
-            <div class="form-group">
+            <div class="form-group" id="projectRuntimeGroup">
               <label>对话运行方式</label>
               <select id="projectRuntime">
                 <option value="gateway" ${config.runtime !== 'local' ? 'selected' : ''}>Gateway Agent</option>
@@ -168,7 +247,7 @@ export function createProjectManagementController({
             </div>
           </div>
           <div class="muted-note" id="projectWorkspaceModeNote"></div>
-          <div class="helper-card" style="margin-top: 12px; margin-bottom: 0;">
+          <div class="helper-card" style="margin-top: 12px; margin-bottom: 0;" id="projectRuntimeHelp">
             <code>Gateway Agent</code> 会继续走 OpenClaw agent；<code>本地 Codex</code> 会在你选定的目录里直接调用本地 Codex 执行器，更适合改代码、写文件、安装依赖和做项目级操作。本地 Codex 模式会忽略上面的 OpenClaw 模型字段。
           </div>
         </div>
@@ -177,7 +256,7 @@ export function createProjectManagementController({
           <textarea id="projectSettingsDesc" rows="3">${config.description || projectData.description || ''}</textarea>
         </div>
         <div class="modal-actions">
-          <button class="btn btn-secondary" onclick="createAndBindProjectAgent()">⚡ 一键创建并绑定</button>
+          <button class="btn btn-secondary" id="projectBindAgentButton" onclick="createAndBindProjectAgent()">⚡ 一键创建并绑定</button>
           <button class="btn btn-secondary" onclick="document.getElementById('projectSettingsModal').remove()">取消</button>
           <button class="btn btn-primary" onclick="saveProjectSettings()">保存</button>
         </div>
@@ -210,19 +289,27 @@ export function createProjectManagementController({
       value: config.model || ''
     });
     toggleProjectWorkspacePathField();
+    toggleProjectHarnessFields();
   }
 
   async function saveProjectSettings() {
     const currentProject = getCurrentProject();
     if (!currentProject) return;
 
+    const harnessId = document.getElementById('projectHarness')?.value || 'auto';
+    const selectedModel = document.getElementById('projectModel')?.value.trim() || runtimeDefaults.defaultModel || '';
     const payload = {
-      agentId: document.getElementById('projectAgentId').value || null,
+      agentId: document.getElementById('projectAgentId')?.value || null,
       workspacePath: resolveProjectWorkspaceSelection(),
-      model: document.getElementById('projectModel').value.trim() || runtimeDefaults.defaultModel || '',
+      model: harnessId === 'deepseek-harness' ? null : selectedModel,
       description: document.getElementById('projectSettingsDesc').value.trim(),
-      runtime: document.getElementById('projectRuntime').value || 'gateway',
-      workspaceMode: document.getElementById('projectWorkspaceMode').value || 'main'
+      runtime: harnessId === 'codex' ? 'local' : (document.getElementById('projectRuntime')?.value || 'gateway'),
+      workspaceMode: document.getElementById('projectWorkspaceMode').value || 'main',
+      harness: {
+        id: harnessId,
+        model: harnessId === 'deepseek-harness' ? null : selectedModel,
+        transport: harnessId === 'openclaw' ? 'gateway' : 'local'
+      }
     };
 
     try {
@@ -280,6 +367,7 @@ export function createProjectManagementController({
     const agentName = document.getElementById('newProjectAgentName').value.trim();
     const workspacePath = document.getElementById('newProjectWorkspacePath').value.trim();
     const model = document.getElementById('newProjectModel').value.trim() || runtimeDefaults.defaultModel || '';
+    const harnessId = document.getElementById('newProjectHarness')?.value || 'auto';
 
     if (!name) {
       alert('请输入项目名称');
@@ -293,7 +381,12 @@ export function createProjectManagementController({
         autoCreateAgent,
         agentName: agentName || null,
         workspacePath: workspacePath || null,
-        model
+        model,
+        harness: {
+          id: harnessId,
+          model: harnessId === 'deepseek-harness' ? null : model,
+          transport: harnessId === 'openclaw' ? 'gateway' : 'local'
+        }
       });
       if (result.error) throw new Error(result.error);
 
@@ -333,6 +426,8 @@ export function createProjectManagementController({
 
       hideModal('createSessionModal');
       document.getElementById('newSessionName').value = '';
+      await loadProjects();
+      renderProjectList();
       await loadProjectDetails();
     } catch (error) {
       alert('创建会话失败：' + error.message);
@@ -420,6 +515,8 @@ export function createProjectManagementController({
 
     try {
       await api.sessions.remove(currentProject, sessionId);
+      await loadProjects();
+      renderProjectList();
       await loadProjectDetails();
     } catch (error) {
       alert('删除会话失败：' + error.message);
@@ -611,7 +708,9 @@ export function createProjectManagementController({
     showAddTaskModal,
     hideModal,
     toggleCreateProjectAgentOptions,
+    toggleCreateProjectHarness,
     toggleProjectWorkspacePathField,
+    toggleProjectHarnessFields,
     resolveProjectWorkspaceSelection,
     showProjectSettingsModal,
     saveProjectSettings,

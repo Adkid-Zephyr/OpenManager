@@ -1,7 +1,20 @@
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
-import { join } from 'path';
-import { getProjectOrThrow, mimeTypes, readIndex } from '../context.js';
+import { basename, join, resolve, sep } from 'path';
+import { getProjectOrThrow, mimeTypes, readIndex, resolveProjectChild } from '../context.js';
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+function resolveUploadFile(projectPath, filename) {
+  const uploadsDir = resolveProjectChild(projectPath, 'uploads');
+  const safeFilename = String(filename || '');
+  if (!safeFilename || basename(safeFilename) !== safeFilename || safeFilename === '.' || safeFilename === '..') {
+    throw new Error('文件名无效');
+  }
+  const target = resolve(uploadsDir, safeFilename);
+  if (!target.startsWith(`${uploadsDir}${sep}`)) throw new Error('文件路径无效');
+  return target;
+}
 
 export const fileRoutes = {
   'POST /api/upload': async (body) => {
@@ -19,10 +32,14 @@ export const fileRoutes = {
     }
 
     const timestamp = Date.now();
-    const safeName = filename.replace(/[\/\\:*?"<>|]/g, '_');
+    const safeName = String(filename || '').replace(/[\/\\:*?"<>|\u0000-\u001f]/g, '_').slice(0, 180);
+    if (!safeName) throw new Error('文件名不能为空');
     const safeFilename = `${timestamp}-${safeName}`;
-    const filePath = join(uploadsDir, safeFilename);
-    const buffer = Buffer.from(content.split(',')[1] || content, 'base64');
+    const filePath = resolveUploadFile(projectObj.path, safeFilename);
+    const encoded = String(content || '').split(',')[1] || String(content || '');
+    if (encoded.length > Math.ceil(MAX_UPLOAD_BYTES * 4 / 3) + 8) throw new Error('单个上传文件不能超过 25 MB');
+    const buffer = Buffer.from(encoded, 'base64');
+    if (buffer.length > MAX_UPLOAD_BYTES) throw new Error('单个上传文件不能超过 25 MB');
 
     await writeFile(filePath, buffer);
 
@@ -39,7 +56,7 @@ export const fileRoutes = {
     const { name } = params;
     const { project } = await getProjectOrThrow(name);
     const currentPath = query?.path || 'uploads';
-    const targetPath = join(project.path, currentPath);
+    const targetPath = resolveProjectChild(project.path, currentPath);
 
     if (!existsSync(targetPath)) {
       const uploadsDir = join(project.path, 'uploads');
@@ -79,7 +96,7 @@ export const fileRoutes = {
   'DELETE /api/projects/:name/files/:filename': async (_body, params) => {
     const { name, filename } = params;
     const { project } = await getProjectOrThrow(name);
-    const filePath = join(project.path, 'uploads', filename);
+    const filePath = resolveUploadFile(project.path, filename);
 
     if (!existsSync(filePath)) {
       throw new Error('文件不存在');
@@ -98,7 +115,7 @@ export const fileRoutes = {
       throw new Error('项目不存在');
     }
 
-    const filePath = join(projectObj.path, 'uploads', filename);
+    const filePath = resolveUploadFile(projectObj.path, filename);
     if (!existsSync(filePath)) {
       throw new Error('文件不存在');
     }
